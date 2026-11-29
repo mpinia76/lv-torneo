@@ -2768,6 +2768,15 @@ class TmDetallePartido
         $cod = 0;
         if ($txt === '' || mb_strpos($txt, 'not reported') !== false) {
             $cod = (int) $this->valor($a, ['reasonId', 'actionReasonId']);
+            // En la forma plana de /game/{id} el motivo puede venir en
+            // `actionId` con `actionReasonId: 0`: Instituto–River 2026
+            // (gameId 5141375) trae {"actionId":501,"actionReasonId":0,
+            // "type":"MISSED_PENALTY"} para el penal que Ledesma le atajó a
+            // Almada al 82'. El 500 (Driussi, 17') sigue sin significado
+            // confirmado y cae abajo como dudoso.
+            if (!$cod) {
+                $cod = (int) $this->valor($a, ['actionId']);
+            }
             if ($cod === 501) {
                 return ['atajado' => true, 'fuente' => 'atajado (reasonId 501)', 'dudoso' => false];
             }
