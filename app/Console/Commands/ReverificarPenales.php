@@ -102,7 +102,8 @@ class ReverificarPenales extends Command
             foreach ($r['penals'] as $p) {
                 if (!in_array($p['tipo'], ['Errado', 'Atajado'], true)) continue;
                 $k = $p['jugador_id'] . '|' . $p['minuto'] . '|' . ($p['adicionado'] ?? '');
-                $tmDice[$k] = ['tipo' => $p['tipo'], 'dudoso' => !empty($p['_dudoso'])];
+                $tmDice[$k] = ['tipo' => $p['tipo'], 'dudoso' => !empty($p['_dudoso']),
+                    'fuente' => (string) ($p['_fuente'] ?? '')];
             }
 
             $filas = DB::table('penals')->where('partido_id', $pid)->where('tipo', 'Errado')->get();
@@ -120,6 +121,8 @@ class ReverificarPenales extends Command
                 if ($marcar) {
                     $marcados++;
                     $por = !$dice ? 'TM ya no lo lista' : ($dice['tipo'] === 'Atajado' ? 'TM dice ATAJADO' : 'TM sigue sin motivo');
+                    // Lo que TM mandó, para sumar el código o la palabra a motivoPenal().
+                    if ($dice && $dice['fuente'] !== '') $por .= ': «' . $dice['fuente'] . '»';
                     $this->line("#{$pid} · jugador {$f->jugador_id} · "
                         . MinutoHelper::texto($f->minuto, $f->adicionado ?? null) . "' → marcado ({$por})");
                 }
