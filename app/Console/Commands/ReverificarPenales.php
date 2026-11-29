@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  *
  *   php artisan penales:reverificar                 (muestra cuántos hay)
  *   php artisan penales:reverificar --correr --limite=50
+ *   php artisan penales:reverificar --dias=7   (sólo los bajados hasta 7 días después del partido)
  *   php artisan penales:reverificar --correr --partido=70804
  */
 class ReverificarPenales extends Command
@@ -32,7 +33,8 @@ class ReverificarPenales extends Command
     protected $signature = 'penales:reverificar
         {--correr : Pregunta a TM (1 llamada por partido) y marca}
         {--limite=50 : Cuántos partidos por corrida}
-        {--partido= : Un partido puntual, aunque ya esté verificado}';
+        {--partido= : Un partido puntual, aunque ya esté verificado}
+        {--dias= : Sólo los penales cargados hasta N días después de jugado el partido}';
 
     protected $description = 'Marca para revisar los penales «Errado» que TM hoy da como atajados o sin motivo';
 
@@ -54,6 +56,14 @@ class ReverificarPenales extends Command
             $q->where('penals.partido_id', $uno);
         } else {
             $q->whereNull('penals.tm_verificado_at');
+        }
+
+        // El motivo del penal lo completa TM días después del partido. Un
+        // penal cargado mucho después de jugado casi seguro entró con el dato
+        // completo; los que importan son los que se bajaron enseguida.
+        if ($this->option('dias') !== null && $this->option('dias') !== '') {
+            $q->join('partidos', 'partidos.id', '=', 'penals.partido_id')
+                ->whereRaw('penals.created_at <= DATE_ADD(partidos.dia, INTERVAL ? DAY)', [(int) $this->option('dias')]);
         }
 
         $pendientes = (clone $q)->distinct()->count('penals.partido_id');
