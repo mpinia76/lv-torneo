@@ -140,6 +140,10 @@ class PenalController extends Controller
                         'adicionado'=>$min['adicionado'],
                         'tipo'=>$request->tipo[$item]
                     );
+                    // Guardado a mano = confirmado: sale de «Penales sin confirmar».
+                    if (Penal::tieneRevisar()) {
+                        $data2['revisar'] = 0;
+                    }
 
                     try {
                         if (!empty($request->penal_id[$item])){

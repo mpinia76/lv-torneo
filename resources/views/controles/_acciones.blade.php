@@ -35,6 +35,9 @@
         'tarjetas'     => ['Tarjetas',     'ctrl-b-azul',  route('tarjetas.index', ['partidoId' => $partido])],
         'cambios'      => ['Cambios',      'ctrl-b-azul',  route('cambios.index', ['partidoId' => $partido])],
         'penales'      => ['Penales',      'ctrl-b-azul',  route('penales.index', ['partidoId' => $partido])],
+        // Vuelve a preguntarle a TM SÓLO los penales fallados de este partido
+        // (1 llamada) y reescribe Errado/Atajado/Atajó. No toca nada más.
+        'penales_tm'   => ['Penales TM',   'ctrl-b-verde', route('import_detalles.penales', ['partido_id' => $partido, 'correr' => 1])],
         // Rehace SOLO el resultado desde el detalle de TM, separando la tanda.
         // Va con `forzar=1` porque el partido ya tiene marcador cargado (mal) y
         // sin eso `soloMarcador()` no lo pisa. No toca alineación ni incidencias.

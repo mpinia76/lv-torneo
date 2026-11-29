@@ -2685,7 +2685,7 @@ class TmDetallePartido
                     '_equipo'    => $lado['equipo_nombre'],
                     '_fuente'    => $motivo['fuente'],
                     '_dudoso'    => $motivo['dudoso'],
-                ];
+                ] + $this->marcaRevisar($motivo['dudoso']);
 
                 // Y el arquero sólo cuando lo atajó: esa es SU acción. Si la
                 // tiró afuera, el arquero no hizo nada y no lleva fila.
@@ -2710,11 +2710,23 @@ class TmDetallePartido
                     '_equipo'    => $otroNombre,
                     '_fuente'    => $motivo['fuente'],
                     '_dudoso'    => false,
-                ];
+                ] + $this->marcaRevisar(false);
             }
         }
 
         return $filas;
+    }
+
+    /**
+     * Las dos columnas de control de un penal fallado (ver la migración
+     * 2026_11_29_120000_add_revisar_a_penals). `revisar` = 1 cuando TM no dijo
+     * si fue atajado o afuera: el penal entra como «Errado» pero queda en el
+     * control «Penales sin confirmar» en vez de perderse con el aviso.
+     */
+    private function marcaRevisar($dudoso)
+    {
+        if (!Penal::tieneRevisar()) return [];
+        return ['revisar' => $dudoso ? 1 : 0, 'tm_verificado_at' => now()];
     }
 
     /**

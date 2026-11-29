@@ -323,6 +323,19 @@ class Controles
                     'acciones'  => ['penales', 'incidencia'],
                     'metodo'    => 'penalesMalCargados',
                 ],
+                'penales.sin_confirmar' => [
+                    'titulo'    => 'Penales sin confirmar',
+                    'ayuda'     => 'Penales fallados que Transfermarkt no dijo si fueron atajados o afuera: entraron '
+                        . 'como «Errado» por defecto. Pasa sobre todo con los partidos recién jugados (TM completa '
+                        . 'el motivo días después). «Penales TM» vuelve a preguntar y reescribe SÓLO los penales '
+                        . 'fallados del partido; si TM ya lo sabe, el partido sale de la lista. Si lo corregís a '
+                        . 'mano en «Penales», al guardar también sale.',
+                    'jugador'   => true,
+                    'columna_jugador' => 'Ejecutor',
+                    'detalle'   => 'penal_revisar',
+                    'acciones'  => ['penales_tm', 'penales', 'incidencia'],
+                    'metodo'    => 'penalesSinConfirmar',
+                ],
             ],
         ];
     }
@@ -1461,5 +1474,25 @@ class Controles
     private function penalesMalCargados(array $filtros)
     {
         return null; // no es SQL: se resuelve en memoria, ver ControlPenales
+    }
+
+    /**
+     * Penales fallados con el tipo sin confirmar (`penals.revisar = 1`): TM no
+     * dijo si fue atajado o afuera y entró como «Errado». Ver la migración
+     * 2026_11_29_120000_add_revisar_a_penals.
+     */
+    private function penalesSinConfirmar(array $filtros)
+    {
+        $q = $this->base($filtros, ['tabla' => 'penals', 'partido' => 'penals.partido_id'])
+            ->select($this->columnas())
+            ->addSelect(['penals.minuto as minuto', 'penals.adicionado as adicionado', 'penals.tipo as tipo']);
+
+        if (\App\Penal::tieneRevisar()) {
+            $q->where('penals.revisar', 1);
+        } else {
+            $q->whereRaw('1 = 0'); // sin la migración no hay nada marcado
+        }
+
+        return $this->ordenar($this->conJugador($this->sinIncidencia($q, 'penales.sin_confirmar'), 'penals.jugador_id'));
     }
 }
