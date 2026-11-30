@@ -64,6 +64,7 @@
                            onclick="return confirmarImportacion({{ $fecha->penales_importados ? 'true' : 'false' }}, {{ $fecha->id }})">
                             Importar penales
                         </a>
+                        <a href="{{ route('fechas.borrar', $fecha->id) }}" class="btn btn-outline-danger btn-default m-1">Borrar</a>
 
                     </div>
 

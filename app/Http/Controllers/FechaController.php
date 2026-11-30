@@ -341,8 +341,13 @@ class FechaController extends Controller
 
         DB::beginTransaction();
 
+        // Los renglones que se sacaron con la X: se borran CON todo lo que les
+        // cuelga (alineación, goles, tarjetas...). Antes era un
+        // `Partido::delete()` pelado que dejaba huérfanos (ver BorrarFecha).
+        $borrar = new \App\Services\BorrarFecha();
         if($request->partido_id){
-            Partido::where('fecha_id',"$id")->whereNotIn('id', $request->partido_id)->delete();
+            $borrar->borrarPartidos(Partido::where('fecha_id',"$id")
+                ->whereNotIn('id', array_filter((array) $request->partido_id))->pluck('id')->all());
         }
 
         $fecha=fecha::find($id);
@@ -409,9 +414,9 @@ class FechaController extends Controller
                 }
             }
             else{
-                // Eliminar primero los partidos asociados
-                Partido::where('fecha_id', $id)->delete();
-                $fecha->delete();
+                // Se vaciaron todos los renglones: la fecha entera se va, con
+                // los partidos y todo lo que les cuelga.
+                $borrar->borrarFecha((int) $id);
             }
         }catch(Exception $e){
             //if email or phone exist before in db redirect with error messages
@@ -442,11 +447,53 @@ class FechaController extends Controller
      */
     public function destroy($id)
     {
-        $fecha = fecha::find($id);
-        $grupo_id = $fecha->grupo->id;
-        //$fecha->grupos()->delete();
-        $fecha->delete();
-        return redirect()->route('fechas.index', array('grupoId' => $grupo_id))->with('success','Registro eliminado satisfactoriamente');
+        // Antes borraba la fecha sola y los partidos quedaban apuntando a una
+        // fecha inexistente. Ahora es lo mismo que «Borrar fecha entera».
+        return $this->borrarEjecutar(request(), $id);
+    }
+
+    /**
+     * «Borrar fecha entera»: pantalla de confirmación con lo que se va a
+     * llevar puesto (partidos y filas de cada tabla hija). Ver BorrarFecha.
+     */
+    public function borrarConfirmar($id)
+    {
+        $fecha = Fecha::with('grupo.torneo')->findOrFail($id);
+        $servicio = new \App\Services\BorrarFecha();
+        $ids = $servicio->idsDeFecha((int) $fecha->id);
+
+        $partidos = Partido::with(['equipol', 'equipov'])->whereIn('id', $ids)->orderBy('dia')->get();
+        $resumen = $servicio->resumen($ids);
+        $soltar = \App\Services\BorrarFecha::SOLTAR;
+
+        return view('fechas.borrar', compact('fecha', 'partidos', 'resumen', 'soltar'));
+    }
+
+    public function borrarEjecutar(Request $request, $id)
+    {
+        $fecha = Fecha::with('grupo.torneo')->findOrFail($id);
+        $grupoId = $fecha->grupo->id;
+        $nombre = $fecha->numero . ' de ' . $fecha->grupo->torneo->nombre . ' ' . $fecha->grupo->torneo->year;
+
+        try {
+            $hecho = (new \App\Services\BorrarFecha())->borrarFecha((int) $fecha->id);
+        } catch (\Throwable $e) {
+            Log::error('Borrar fecha ' . $id . ': ' . $e->getMessage());
+            return redirect()->route('fechas.borrar', $id)
+                ->with('error', 'No se borró nada (se deshizo todo): ' . e($e->getMessage()));
+        }
+
+        \App\Services\PlayoffHelper::actualizarCruces($grupoId);
+
+        $detalle = [];
+        foreach ($hecho as $tabla => $n) {
+            if ($tabla === 'fechas') continue;
+            $detalle[] = $n . ' en ' . $tabla . (in_array($tabla, \App\Services\BorrarFecha::SOLTAR, true) ? ' (solo se soltó el partido)' : '');
+        }
+
+        return redirect()->route('fechas.index', ['grupoId' => $grupoId])->with('success',
+            'Fecha «' . e($nombre) . '» borrada.' . ($detalle ? ' Filas: ' . e(implode(', ', $detalle)) . '.' : ' No tenía partidos.')
+            . ' Las plantillas no se tocaron.');
     }
 
 

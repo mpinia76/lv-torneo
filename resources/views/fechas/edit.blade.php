@@ -129,6 +129,7 @@
         </div>-->
     {{Form::submit('Guardar', ['class' => 'btn btn-primary'])}}
         <a href="{{ route('fechas.index',array('grupoId'=>$grupo->id))}}" class="btn btn-success m-1">Volver</a>
+        <a href="{{ route('fechas.borrar', $fecha->id) }}" class="btn btn-danger m-1 float-right pull-right">Borrar fecha entera…</a>
     {{ Form::close() }}
     </div>
 @endsection
