@@ -5499,16 +5499,31 @@ class ImportDetallesController extends Controller
         set_time_limit(0);
 
         $tecnicoId = (int) $request->get('tecnico_id', 0);
+        $torneoId  = (int) $request->get('torneo_id', 0);
         $aplicar   = (string) $request->get('aplicar', '0') === '1';
 
-        $q = DB::table('import_partidos')
-            ->whereNotNull('partido_id')->whereIn('estado', ['aplicado', 'duplicado']);
-        if ($tecnicoId) $q->where('tecnico_id', $tecnicoId);
-        $ids = $q->pluck('partido_id')->all();
+        if ($torneoId) {
+            // UN torneo: todos sus partidos, importados o cargados a mano. Es lo
+            // que usa el Control de torneos («Juegan y no tienen plantilla»),
+            // p. ej. para rearmar una plantilla que se borró por error.
+            $ids = DB::table('partidos')
+                ->join('fechas', 'fechas.id', '=', 'partidos.fecha_id')
+                ->join('grupos', 'grupos.id', '=', 'fechas.grupo_id')
+                ->where('grupos.torneo_id', $torneoId)
+                ->pluck('partidos.id')->all();
+        } else {
+            // Sin filtro mira TODOS los importados y carga sus alineaciones en
+            // memoria: con la base de hoy (30/11/2026) eso tira 500 por memoria.
+            // Usar con tecnico_id o torneo_id.
+            $q = DB::table('import_partidos')
+                ->whereNotNull('partido_id')->whereIn('estado', ['aplicado', 'duplicado']);
+            if ($tecnicoId) $q->where('tecnico_id', $tecnicoId);
+            $ids = $q->pluck('partido_id')->all();
+        }
 
         $r = TmDetallePartido::plantillasDesdeAlineaciones($ids, $aplicar);
 
-        $volver = array_filter(['tecnico_id' => $tecnicoId ?: null]);
+        $volver = array_filter(['tecnico_id' => $tecnicoId ?: null, 'torneo_id' => $torneoId ?: null]);
         $cuerpo = '<p class="sub"><a href="' . e(route('import_detalles.index', $volver)) . '">← Detalle de los partidos</a></p>'
             . '<h1>Plantillas de lo ya cargado</h1>'
             . '<p class="sub">Los partidos que cargaste antes de que el importador escribiera plantillas quedaron con '
@@ -5544,7 +5559,7 @@ class ImportDetallesController extends Controller
 
         if (empty($r['faltantes'])) {
             $cuerpo .= '<div class="ok-box">No falta nadie: todos los jugadores de las alineaciones ya están en la '
-                . 'plantilla de su equipo en ese torneo' . ($tecnicoId ? ' (para este DT)' : '') . '.</div>';
+                . 'plantilla de su equipo en ese torneo' . ($tecnicoId ? ' (para este DT)' : '') . ($torneoId ? ' (torneo #' . $torneoId . ')' : '') . '.</div>';
             return $this->pagina('Plantillas', $cuerpo);
         }
 

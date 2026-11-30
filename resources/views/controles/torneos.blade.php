@@ -184,6 +184,7 @@
                                                         @if($eqDet->escudo)<img src="{{ url('images/'.$eqDet->escudo) }}" alt="">@endif{{ $eqDet->nombre }} ({{ $eqDet->partidos }} PJ)
                                                     </span>
                                                 @endforeach
+                                                <a href="{{ route('import_detalles.plantillas', ['torneo_id' => $filaTorneo->id]) }}" class="ctrl-sub">Rearmar plantillas desde las alineaciones →</a>
                                             </div>
                                         @endif
                                         @if(!count($detTorneo['sin_partidos']) && !count($detTorneo['sin_plantilla']))
