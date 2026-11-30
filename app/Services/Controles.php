@@ -1393,7 +1393,12 @@ class Controles
      *   queda: un partido sin día y sin resultado no lo ve nadie.
      * - **Un día de gracia.** El partido de anoche todavía no es un error: TM
      *   tarda en publicar y el importador se corre cuando se corre. Por eso se
-     *   pide `dia` anterior a ayer y no a hoy.
+     *   pide `dia` anterior a ayer y no a hoy. **Salvo que ya tenga
+     *   alineación** (30/11/2026): si el detalle entró, el partido se jugó y
+     *   el marcador que falta ya es un error, sin esperar al día siguiente
+     *   (Rosario Central-Barracas, cuartos del Clausura 2026, por penales:
+     *   detalle cargado el mismo día y no aparecía hasta pasado mañana). El
+     *   partido futuro con alineación no entra: se sigue pidiendo `dia <= hoy`.
      *
      * Las columnas de más son para leer la fila de un vistazo: cuánto hace que
      * pasó, y si el partido tiene algo cargado. Con goles cargados y sin
@@ -1405,7 +1410,13 @@ class Controles
     {
         $q = $this->base($filtros, null, false, false)
             ->whereNotNull('partidos.dia')
-            ->whereRaw('partidos.dia < DATE_SUB(CURDATE(), INTERVAL '.self::DIAS_GRACIA.' DAY)')
+            ->where(function ($w) {
+                $w->whereRaw('partidos.dia < DATE_SUB(CURDATE(), INTERVAL '.self::DIAS_GRACIA.' DAY)')
+                    ->orWhere(function ($w2) {
+                        $w2->whereRaw('partidos.dia <= CURDATE()')
+                            ->whereRaw('EXISTS (SELECT 1 FROM alineacions a2 WHERE a2.partido_id = partidos.id)');
+                    });
+            })
             ->where(function ($w) {
                 $w->whereNull('partidos.golesl')->orWhereNull('partidos.golesv');
             })
