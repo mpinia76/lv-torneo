@@ -34,8 +34,13 @@ use Illuminate\Support\Facades\Schema;
  *   arquero     — fue titular en alineaciones de LF y siempre el primero.
  *   no_arquero  — fue titular y nunca el primero.
  *   mixto       — a veces sí, a veces no (típico: partido rehecho después por TM).
- *   sin_titular — sólo fue suplente (el orden del banco no es confiable: 75%).
- * Las dos primeras se aplican solas; las otras dos se revisan por equipo.
+ *   suplente_campo — sólo fue suplente y entró únicamente por jugadores de
+ *                 campo (nunca por el primer titular, que es el arquero).
+ *   sin_titular — sólo fue suplente y el cambio no dice nada: nunca entró, o
+ *                 entró por el arquero (eso queda como sugerencia, no se aplica:
+ *                 dos cambios en el mismo minuto pueden cruzarse).
+ * arquero, no_arquero y suplente_campo se aplican solas; mixto y sin_titular
+ * se revisan por equipo. El orden del banco no sirve (sin verificar en LF).
  */
 class PuestosLivefutbol
 {
@@ -86,24 +91,32 @@ class PuestosLivefutbol
             GROUP BY s.id, pe.nombre, pe.apellido
         ", $bind);
 
+        $entradas = $this->entradas(array_map(function ($f) { return (int) $f->id; }, $filas));
+
         $out = [];
         foreach ($filas as $f) {
             $tit = (int) $f->tit; $pt = (int) $f->prim_tit;
             $sup = (int) $f->sup; $ps = (int) $f->prim_sup;
 
-            if ($tit === 0)        $clase = 'sin_titular';
+            // null = nunca entró; true = entró alguna vez por el arquero;
+            // false = entró, pero sólo por jugadores de campo.
+            $porArquero = $entradas[(int) $f->id] ?? null;
+
+            if ($tit === 0)        $clase = ($porArquero === false) ? 'suplente_campo' : 'sin_titular';
             elseif ($pt === $tit)  $clase = 'arquero';
             elseif ($pt === 0)     $clase = 'no_arquero';
             else                   $clase = 'mixto';
 
             // Sugerencia para las que se revisan a mano. No se aplica sola.
-            $sugerido = $clase === 'mixto' ? ($pt * 2 > $tit)
-                : ($clase === 'sin_titular' ? ($sup > 0 && $ps === $sup) : ($clase === 'arquero'));
+            if ($clase === 'mixto')            $sugerido = $pt * 2 > $tit;
+            elseif ($clase === 'sin_titular')  $sugerido = $porArquero === true;
+            else                               $sugerido = $clase === 'arquero';
 
             $out[(int) $f->id] = [
                 'id' => (int) $f->id, 'nombre' => (string) $f->nombre, 'apellido' => (string) $f->apellido,
                 'tit' => $tit, 'prim_tit' => $pt, 'sup' => $sup, 'prim_sup' => $ps,
-                'clase' => $clase, 'sugerido' => $sugerido, 'equipo_id' => null,
+                'clase' => $clase, 'sugerido' => $sugerido, 'entro_por_arquero' => $porArquero,
+                'equipo_id' => null,
             ];
         }
 
@@ -128,14 +141,47 @@ class PuestosLivefutbol
     }
 
     /**
-     * Aplica las dos clases automáticas. Devuelve cuántas tocó de cada una.
+     * Por quién entró cada ficha, en alineaciones de LF: el «Sale» del mismo
+     * equipo en el mismo minuto. Si alguna vez salió el primer titular (el
+     * arquero), true; si sólo salieron otros, false. Las que nunca entraron no
+     * figuran.
+     *
+     * @return array  jugador_id => bool
+     */
+    private function entradas(array $ids): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_filter($ids)), 1000) as $tanda) {
+            $lista = implode(',', array_map('intval', $tanda));
+            $filas = DB::select("
+                WITH pt AS (SELECT a.partido_id, a.equipo_id, MIN(a.id) AS id FROM alineacions a
+                            WHERE a.tipo = 'Titular' AND a.created_at >= ? GROUP BY a.partido_id, a.equipo_id),
+                arq AS (SELECT pt.partido_id, pt.equipo_id, a.jugador_id FROM pt JOIN alineacions a ON a.id = pt.id),
+                en AS (SELECT c.jugador_id, c.partido_id, c.minuto, c.adicionado, a.equipo_id FROM cambios c
+                       JOIN alineacions a ON a.partido_id = c.partido_id AND a.jugador_id = c.jugador_id
+                       WHERE c.tipo = 'Entra' AND a.created_at >= ? AND c.jugador_id IN ({$lista}))
+                SELECT en.jugador_id, MAX(arq.jugador_id IS NOT NULL) AS por_arquero
+                FROM en
+                LEFT JOIN cambios s ON s.partido_id = en.partido_id AND s.tipo = 'Sale'
+                                   AND s.minuto = en.minuto AND s.adicionado <=> en.adicionado
+                LEFT JOIN arq ON arq.partido_id = s.partido_id AND arq.jugador_id = s.jugador_id
+                             AND arq.equipo_id = en.equipo_id
+                GROUP BY en.jugador_id
+            ", [self::DESDE, self::DESDE]);
+            foreach ($filas as $f) $out[(int) $f->jugador_id] = (int) $f->por_arquero === 1;
+        }
+        return $out;
+    }
+
+    /**
+     * Aplica las clases automáticas. Devuelve cuántas tocó de cada una.
      */
     public function aplicarAutomaticos(): array
     {
         $arq = []; $no = [];
         foreach ($this->sospechosas() as $f) {
             if ($f['clase'] === 'arquero') $arq[] = $f['id'];
-            elseif ($f['clase'] === 'no_arquero') $no[] = $f['id'];
+            elseif ($f['clase'] === 'no_arquero' || $f['clase'] === 'suplente_campo') $no[] = $f['id'];
         }
         $this->confirmarArqueros($arq);
         $this->sacarDeArquero($no);

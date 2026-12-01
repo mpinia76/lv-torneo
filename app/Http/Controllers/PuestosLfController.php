@@ -33,7 +33,7 @@ class PuestosLfController extends Controller
         set_time_limit(0);
         $fichas = $this->puestos->sospechosas();
 
-        $porClase = ['arquero' => [], 'no_arquero' => [], 'mixto' => [], 'sin_titular' => []];
+        $porClase = ['arquero' => [], 'no_arquero' => [], 'suplente_campo' => [], 'mixto' => [], 'sin_titular' => []];
         $aRevisar = [];   // equipo_id => [fichas]
         foreach ($fichas as $f) {
             $porClase[$f['clase']][] = $f;

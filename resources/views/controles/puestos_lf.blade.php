@@ -43,19 +43,22 @@
                     <td>Quedan <b>Arquero</b> (automático)</td></tr>
                 <tr><td>Titular, nunca el primero</td><td class="plf-num">{{ count($porClase['no_arquero']) }}</td>
                     <td>Pasan a <b>{{ $sinPuesto }}</b> (automático)</td></tr>
+                <tr><td>Suplente que entró sólo por jugadores de campo</td><td class="plf-num">{{ count($porClase['suplente_campo']) }}</td>
+                    <td>Pasan a <b>{{ $sinPuesto }}</b> (automático)</td></tr>
                 <tr><td>A veces primero, a veces no</td><td class="plf-num">{{ count($porClase['mixto']) }}</td>
                     <td>Revisión por equipo, abajo</td></tr>
-                <tr><td>Sólo suplente</td><td class="plf-num">{{ count($porClase['sin_titular']) }}</td>
+                <tr><td>Suplente: nunca entró, o entró por el arquero</td><td class="plf-num">{{ count($porClase['sin_titular']) }}</td>
                     <td>Revisión por equipo, abajo</td></tr>
                 </tbody>
             </table>
 
-            @if(count($porClase['arquero']) || count($porClase['no_arquero']))
+            @php $noArq = array_merge($porClase['no_arquero'], $porClase['suplente_campo']); @endphp
+            @if(count($porClase['arquero']) || count($noArq))
                 <form method="POST" action="{{ route('controles.puestosLf.automaticos') }}" style="margin-bottom: 1em"
-                      onsubmit="return confirm('¿Aplicar las {{ count($porClase['arquero']) + count($porClase['no_arquero']) }} automáticas?');">
+                      onsubmit="return confirm('¿Aplicar las {{ count($porClase['arquero']) + count($noArq) }} automáticas?');">
                     @csrf
                     <button class="btn btn-primary">Aplicar las automáticas
-                        ({{ count($porClase['arquero']) }} arqueros · {{ count($porClase['no_arquero']) }} a {{ $sinPuesto }})</button>
+                        ({{ count($porClase['arquero']) }} arqueros · {{ count($noArq) }} a {{ $sinPuesto }})</button>
                 </form>
 
                 <details>
@@ -68,9 +71,9 @@
                     </ul>
                 </details>
                 <details>
-                    <summary>Ver las {{ count($porClase['no_arquero']) }} que pasan a {{ $sinPuesto }}</summary>
+                    <summary>Ver las {{ count($noArq) }} que pasan a {{ $sinPuesto }}</summary>
                     <ul class="plf-lista">
-                        @foreach($porClase['no_arquero'] as $f)
+                        @foreach($noArq as $f)
                             <li><a href="{{ route('jugadores.edit', $f['id']) }}" target="_blank">{{ $nombre($f) }}</a>
                                 ({{ $equipos[$f['equipo_id']] ?? '?' }}) · {{ $f['tit'] }} tit.</li>
                         @endforeach
@@ -82,8 +85,8 @@
                 <h3 style="margin-top: 1.5em">Para revisar ({{ count($porClase['mixto']) + count($porClase['sin_titular']) }} fichas en {{ count($aRevisar) }} equipos)</h3>
                 <p class="ctrl-intro">Tildá los que son arqueros. Al confirmar, los tildados quedan <b>Arquero</b> y el
                     resto del equipo pasa a <b>{{ $sinPuesto }}</b>. La tilde que viene puesta es sólo una sugerencia:
-                    en los mixtos, si fue primero en más de la mitad; en los suplentes, si fue siempre el primero del
-                    banco (eso acierta sólo 3 de cada 4 veces).</p>
+                    en los mixtos, si fue primer titular en más de la mitad de sus partidos; en los suplentes, si
+                    entró alguna vez por el arquero (ojo con dos cambios en el mismo minuto).</p>
 
                 @foreach($aRevisar as $equipoId => $lista)
                     <form method="POST" action="{{ route('controles.puestosLf.equipo') }}" class="plf-equipo">
