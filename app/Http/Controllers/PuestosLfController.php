@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Equipo;
+use App\Services\Controles;
+use App\Services\PuestosLivefutbol;
+use Illuminate\Http\Request;
+
+/**
+ * Controles → «Puestos de LF»: las fichas que el importador de livefutbol dejó
+ * como 'Arquero' por no mandar el puesto. Ver `App\Services\PuestosLivefutbol`.
+ *
+ * GET muestra todo sin tocar nada. Los dos POST escriben.
+ */
+class PuestosLfController extends Controller
+{
+    /** @var PuestosLivefutbol */
+    private $puestos;
+
+    public function __construct(PuestosLivefutbol $puestos)
+    {
+        $this->puestos = $puestos;
+    }
+
+    public function index()
+    {
+        if (!PuestosLivefutbol::disponible()) {
+            return redirect()->route('controles.index')
+                ->with('error', 'Falta correr la migración de `jugadors.puesto_revisado_at` (php artisan migrate).');
+        }
+
+        set_time_limit(0);
+        $fichas = $this->puestos->sospechosas();
+
+        $porClase = ['arquero' => [], 'no_arquero' => [], 'mixto' => [], 'sin_titular' => []];
+        $aRevisar = [];   // equipo_id => [fichas]
+        foreach ($fichas as $f) {
+            $porClase[$f['clase']][] = $f;
+            if ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular') {
+                $aRevisar[(int) $f['equipo_id']][] = $f;
+            }
+        }
+        foreach ($porClase as &$lista) {
+            usort($lista, function ($a, $b) { return strcmp($a['apellido'], $b['apellido']); });
+        }
+        unset($lista);
+
+        $equipos = Equipo::whereIn('id', array_filter(array_unique(array_column($fichas, 'equipo_id'))))
+            ->pluck('nombre', 'id')->all();
+        uksort($aRevisar, function ($a, $b) use ($equipos) {
+            return strcmp($equipos[$a] ?? '', $equipos[$b] ?? '');
+        });
+
+        return view('controles.puestos_lf', [
+            'porClase' => $porClase,
+            'aRevisar' => $aRevisar,
+            'equipos'  => $equipos,
+            'total'    => count($fichas),
+            'desde'    => PuestosLivefutbol::DESDE,
+            'sinPuesto' => PuestosLivefutbol::SIN_PUESTO,
+        ]);
+    }
+
+    public function automaticos()
+    {
+        set_time_limit(0);
+        $r = $this->puestos->aplicarAutomaticos();
+        app(Controles::class)->invalidarConteos();
+
+        return redirect()->route('controles.puestosLf')->with('success',
+            'Listo: ' . $r['arqueros'] . ' confirmadas como arquero y ' . $r['no_arqueros']
+            . ' pasadas a ' . PuestosLivefutbol::SIN_PUESTO . '. Los penales cargados a un arquero equivocado '
+            . 'aparecen ahora en Penales · Arquero equivocado.');
+    }
+
+    public function equipo(Request $request)
+    {
+        $ids      = (array) $request->input('ids', []);
+        $arqueros = (array) $request->input('arquero', []);
+        $r = $this->puestos->aplicarEquipo($ids, $arqueros);
+        app(Controles::class)->invalidarConteos();
+
+        $equipo = Equipo::find((int) $request->input('equipo_id'));
+
+        return redirect()->route('controles.puestosLf')->with('success',
+            ($equipo ? $equipo->nombre . ': ' : '') . $r['arqueros'] . ' arquero(s) y ' . $r['no_arqueros']
+            . ' pasada(s) a ' . PuestosLivefutbol::SIN_PUESTO . '.');
+    }
+}
