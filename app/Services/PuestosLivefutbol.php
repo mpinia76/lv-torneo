@@ -196,6 +196,9 @@ class PuestosLivefutbol
             // Lo que no es la búsqueda cuenta como error: no se cachea y se
             // reintenta en la próxima tanda.
             if (!is_string($html) || $html === '' || !self::esBusquedaDe($html, $query)) {
+                // Con `$repetir` puede haber un resultado viejo (de antes de este
+                // control, quizá un «no está» falso): se borra, vuelve a «sin buscar».
+                Cache::forget(self::claveTm($f['id']));
                 $r['errores']++;
                 continue;
             }
