@@ -18,12 +18,17 @@ use Illuminate\Support\Facades\Schema;
  * DE DÓNDE SALE EL PUESTO. LF no da la posición y TM no tiene a estos
  * jugadores (por eso se cargaron de LF). Lo que sí queda es el ORDEN: LF lista
  * primero al arquero, y `alineacions.id` conserva el orden en que se cargó
- * (`orden` no sirve: guarda el puesto). Medido el 2026-12-01 contra los
- * arqueros confiables (fichas 'Arquero' que no vienen de LF): en las
- * alineaciones escritas por LF, el arquero fue el primer titular en todos los
- * casos; los 10 que fallaban eran alineaciones escritas por TM/Excel ANTES de
- * que existiera el importador de LF. TM no siempre lo pone primero, por eso
- * sólo se miran alineaciones escritas desde `DESDE`.
+ * (`orden` no sirve: guarda el puesto).
+ *
+ * Cómo se verificó (2026-12-01). No hay arqueros confiables (fichas 'Arquero'
+ * que no vengan de LF) en ninguna alineación escrita por LF, así que no se
+ * pudo comparar contra ellos. Se usó el dorsal: en las alineaciones de LF
+ * (`partido_livefutbol`, escritas desde `DESDE`) hay 153 titulares con el 1, y
+ * 149 de ellos son el primer titular de su equipo (los otros 5.226 titulares
+ * tienen el 1 sólo 4 veces). O sea: cuando se ve quién es el arquero, LF lo
+ * pone primero ~97% de las veces. No es 100%: lo automático puede errar en
+ * unos pocos. TM no siempre lo pone primero (10 de 53 alineaciones viejas
+ * escritas por TM/Excel fallaban), por eso sólo se miran las desde `DESDE`.
  *
  * Clases:
  *   arquero     — fue titular en alineaciones de LF y siempre el primero.
