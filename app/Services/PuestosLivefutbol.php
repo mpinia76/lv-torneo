@@ -185,10 +185,20 @@ class PuestosLivefutbol
         // página: hay jugadores con la celda de posición vacía (Pontdemé).
         $apareados = [];   // ficha id => ['f' => fila, 'hit' => hit]
         foreach ($pend as $f) {
+            $query = trim($f['nombre'] . ' ' . $f['apellido']);
             $html = HttpHelper::getHtmlTm('https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query='
-                . urlencode(trim($f['nombre'] . ' ' . $f['apellido'])));
+                . urlencode($query));
             $r['buscadas']++;
-            if (!is_string($html) || $html === '') { $r['errores']++; continue; }   // no se cachea: se reintenta
+            // ¿Es de verdad la página de resultados? TM repite lo buscado en la
+            // caja de búsqueda. Por ScraperAPI a veces vuelve otra cosa (muro
+            // de cookies, bloqueo) y eso se guardaba como «no está»: Dumont
+            // (AS Marck) dio «sin resultado» y en la tanda siguiente apareció.
+            // Lo que no es la búsqueda cuenta como error: no se cachea y se
+            // reintenta en la próxima tanda.
+            if (!is_string($html) || $html === '' || !self::esBusquedaDe($html, $query)) {
+                $r['errores']++;
+                continue;
+            }
 
             $hits = self::leerBusquedaTm($html);
             $buenos = array_values(array_filter($hits, function ($h) use ($f) {
@@ -326,6 +336,28 @@ class PuestosLivefutbol
         if (preg_match('/midfield|mittelfeld/u', $t)) return 'Medio';
         if (preg_match('/attack|forward|striker|winger|sturm/u', $t)) return 'Delantero';
         return null;
+    }
+
+    /**
+     * La página trae lo buscado en la caja de búsqueda (`<input name="query">`).
+     * No alcanza con que el nombre aparezca en cualquier lado: un muro de
+     * cookies puede llevarlo en la URL de vuelta.
+     */
+    public static function esBusquedaDe(string $html, string $query): bool
+    {
+        $plano = function ($x) {
+            return trim(preg_replace('/[^a-z0-9]+/', ' ',
+                mb_strtolower(Str::ascii(html_entity_decode($x, ENT_QUOTES | ENT_HTML5, 'UTF-8')))));
+        };
+        $q = $plano($query);
+        if ($q === '' || !preg_match_all('/<input\b[^>]*>/i', $html, $m)) return false;
+        foreach ($m[0] as $input) {
+            if (!preg_match('/\bname\s*=\s*["\']query["\']/i', $input)) continue;
+            if (preg_match('/\bvalue\s*=\s*"([^"]*)"/i', $input, $v) || preg_match("/\\bvalue\\s*=\\s*'([^']*)'/i", $input, $v)) {
+                if ($plano($v[1]) === $q) return true;
+            }
+        }
+        return false;
     }
 
     /** Mismas palabras sin tildes ni mayúsculas, en cualquier orden. */

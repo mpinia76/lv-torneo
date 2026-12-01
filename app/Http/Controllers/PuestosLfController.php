@@ -93,7 +93,7 @@ class PuestosLfController extends Controller
         return redirect()->route('controles.puestosLf')->with('success',
             'Busqué ' . $r['buscadas'] . ' en TM: ' . $r['aplicadas'] . ' con el puesto cargado, '
             . $r['dudosas'] . ' con varios resultados o nombre distinto, ' . $r['sin_resultado'] . ' sin resultado'
-            . ($r['errores'] ? ', ' . $r['errores'] . ' con error (se reintentan)' : '')
+            . ($r['errores'] ? ', ' . $r['errores'] . ' en que TM no devolvió la búsqueda (se reintentan)' : '')
             . '. Quedan ' . $r['quedan'] . ' sin buscar.');
     }
 
