@@ -160,13 +160,23 @@ class PuestosLivefutbol
      * Lo buscado queda en cache (forever) por ficha: volver a apretar el botón
      * sigue con las que faltan, no repite llamadas.
      */
-    public function buscarEnTm(int $cuantas): array
+    public function buscarEnTm(int $cuantas, bool $repetir = false): array
     {
-        $pend = array_filter($this->sospechosas(), function ($f) {
+        // `$repetir`: también las ya buscadas que quedaron sin aplicar (se
+        // usa después de cambiar cómo se lee la página de TM).
+        $pend = array_filter($this->sospechosas(), function ($f) use ($repetir) {
             return ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular')
-                && Cache::get(self::claveTm($f['id'])) === null;
+                && ($repetir || Cache::get(self::claveTm($f['id'])) === null);
         });
-        $pend = array_slice(array_values($pend), 0, max(1, $cuantas));
+        // En el orden de la pantalla (equipo por nombre), así la tanda llena
+        // lo que se ve arriba.
+        $nombres = \App\Equipo::whereIn('id', array_filter(array_unique(array_column($pend, 'equipo_id'))))
+            ->pluck('nombre', 'id')->all();
+        usort($pend, function ($a, $b) use ($nombres) {
+            return strcmp(($nombres[$a['equipo_id']] ?? '') . '|' . $a['apellido'],
+                ($nombres[$b['equipo_id']] ?? '') . '|' . $b['apellido']);
+        });
+        $pend = array_slice($pend, 0, max(1, $cuantas));
 
         $r = ['buscadas' => 0, 'aplicadas' => 0, 'sin_resultado' => 0, 'dudosas' => 0, 'errores' => 0];
         foreach ($pend as $f) {
@@ -231,7 +241,12 @@ class PuestosLivefutbol
         $xp = new \DOMXPath($dom);
 
         $out = [];
-        foreach ($xp->query('//a[contains(@href, "/profil/spieler/")]') as $a) {
+        // Sólo la tabla de resultados (`table.items`): la página trae además
+        // recuadros con jugadores «en tendencia» y noticias, con links a
+        // perfiles que no tienen nada que ver con lo buscado. Los técnicos y
+        // agentes están en otras tablas, sin `/profil/spieler/`.
+        foreach ($xp->query('//table[contains(concat(" ", normalize-space(@class), " "), " items ")]'
+                . '//a[contains(@href, "/profil/spieler/")]') as $a) {
             if (!preg_match('#/profil/spieler/(\d+)#', $a->getAttribute('href'), $m)) continue;
             $id = $m[1];
             $nombre = trim(preg_replace('/\s+/u', ' ', $a->textContent));

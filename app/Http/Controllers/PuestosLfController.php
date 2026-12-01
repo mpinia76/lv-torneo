@@ -87,7 +87,7 @@ class PuestosLfController extends Controller
     {
         set_time_limit(0);
         $n = max(1, min(100, (int) $request->input('n', 25)));
-        $r = $this->puestos->buscarEnTm($n);
+        $r = $this->puestos->buscarEnTm($n, (bool) $request->input('repetir'));
         app(Controles::class)->invalidarConteos();
 
         return redirect()->route('controles.puestosLf')->with('success',
