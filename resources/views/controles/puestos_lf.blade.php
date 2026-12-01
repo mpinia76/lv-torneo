@@ -88,6 +88,17 @@
                     en los mixtos, si fue primer titular en más de la mitad de sus partidos; en los suplentes, si
                     entró alguna vez por el arquero (ojo con dos cambios en el mismo minuto).</p>
 
+                @if($sinBuscar)
+                    <form method="POST" action="{{ route('controles.puestosLf.buscarTm') }}" style="margin: 1em 0">
+                        @csrf
+                        <button class="btn btn-primary btn-sm">Buscar en TM las próximas</button>
+                        <input type="number" name="n" value="25" min="1" max="100" style="width: 5em">
+                        <span class="sub">de {{ $sinBuscar }} sin buscar · 1 llamada cada una. Si TM da un solo
+                            jugador con el mismo nombre, le carga su puesto real (Arquero, Defensor, Medio o Delantero)
+                            y sale de la lista; si no, queda acá con los candidatos.</span>
+                    </form>
+                @endif
+
                 @foreach($aRevisar as $equipoId => $lista)
                     <form method="POST" action="{{ route('controles.puestosLf.equipo') }}" class="plf-equipo">
                         @csrf
@@ -97,7 +108,7 @@
                             <thead><tr><th>¿Arquero?</th><th>Jugador</th>
                                 <th class="plf-num">Titular</th><th class="plf-num">1º titular</th>
                                 <th class="plf-num">Suplente</th><th class="plf-num">Entró por</th>
-                                <th class="plf-num">Dorsal</th><th>Buscar</th></tr></thead>
+                                <th class="plf-num">Dorsal</th><th>Buscar</th><th>En TM</th></tr></thead>
                             <tbody>
                             @foreach($lista as $f)
                                 <tr>
@@ -111,6 +122,17 @@
                                     <td class="plf-num">{{ $f['dorsales'] !== '' ? $f['dorsales'] : '—' }}</td>
                                     <td><a href="https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query={{ urlencode(trim($f['nombre'].' '.$f['apellido'])) }}"
                                            target="_blank" rel="noopener">TM</a></td>
+                                    <td style="font-size: .85em">
+                                        @php $r = $tm[$f['id']] ?? null; @endphp
+                                        @if($r === null) <span class="text-muted">sin buscar</span>
+                                        @elseif(empty($r['hits'])) <span class="text-muted">no está</span>
+                                        @else
+                                            @foreach($r['hits'] as $h)
+                                                <a href="{{ $h['url'] }}" target="_blank" rel="noopener">{{ $h['nombre'] }}</a>
+                                                · {{ $h['puesto_tm'] ?: '?' }}@if(!$loop->last)<br>@endif
+                                            @endforeach
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                             </tbody>

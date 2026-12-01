@@ -52,7 +52,15 @@ class PuestosLfController extends Controller
             return strcmp($equipos[$a] ?? '', $equipos[$b] ?? '');
         });
 
+        $tm = [];
+        foreach ($aRevisar as $lista) {
+            foreach ($lista as $f) $tm[$f['id']] = PuestosLivefutbol::resultadoTm($f['id']);
+        }
+        $sinBuscar = count(array_filter($tm, function ($x) { return $x === null; }));
+
         return view('controles.puestos_lf', [
+            'tm'        => $tm,
+            'sinBuscar' => $sinBuscar,
             'porClase' => $porClase,
             'aRevisar' => $aRevisar,
             'equipos'  => $equipos,
@@ -72,6 +80,21 @@ class PuestosLfController extends Controller
             'Listo: ' . $r['arqueros'] . ' confirmadas como arquero y ' . $r['no_arqueros']
             . ' pasadas a ' . PuestosLivefutbol::SIN_PUESTO . '. Los penales cargados a un arquero equivocado '
             . 'aparecen ahora en Penales · Arquero equivocado.');
+    }
+
+    /** Busca en TM por nombre las que quedan a mano, de a tandas (1 llamada c/u). */
+    public function buscarTm(Request $request)
+    {
+        set_time_limit(0);
+        $n = max(1, min(100, (int) $request->input('n', 25)));
+        $r = $this->puestos->buscarEnTm($n);
+        app(Controles::class)->invalidarConteos();
+
+        return redirect()->route('controles.puestosLf')->with('success',
+            'Busqué ' . $r['buscadas'] . ' en TM: ' . $r['aplicadas'] . ' con el puesto cargado, '
+            . $r['dudosas'] . ' con varios resultados o nombre distinto, ' . $r['sin_resultado'] . ' sin resultado'
+            . ($r['errores'] ? ', ' . $r['errores'] . ' con error (se reintentan)' : '')
+            . '. Quedan ' . $r['quedan'] . ' sin buscar.');
     }
 
     public function equipo(Request $request)

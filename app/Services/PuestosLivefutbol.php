@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Fichas de livefutbol que quedaron como 'Arquero' sin serlo.
@@ -140,6 +142,147 @@ class PuestosLivefutbol
         }
 
         return $out;
+    }
+
+    /**
+     * BÚSQUEDA EN TM POR NOMBRE, para las que quedan a mano.
+     *
+     * TM no tiene la alineación de esos partidos (por eso se cargaron de LF),
+     * pero muchas veces sí el perfil del jugador. La búsqueda rápida del sitio
+     * trae el puesto en la misma lista de resultados: 1 llamada por ficha.
+     *
+     * Se aplica sola sólo si hay UN resultado de jugador y su nombre coincide
+     * con el de la ficha (mismas palabras, sin tildes). Con 0 o varios queda
+     * para revisar, con los candidatos a la vista. No se toca `jugador_tm` ni
+     * `transfermarkt_url`: un atado por nombre solo, sin fecha de nacimiento,
+     * podría pegar alineaciones futuras a un homónimo.
+     *
+     * Lo buscado queda en cache (forever) por ficha: volver a apretar el botón
+     * sigue con las que faltan, no repite llamadas.
+     */
+    public function buscarEnTm(int $cuantas): array
+    {
+        $pend = array_filter($this->sospechosas(), function ($f) {
+            return ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular')
+                && Cache::get(self::claveTm($f['id'])) === null;
+        });
+        $pend = array_slice(array_values($pend), 0, max(1, $cuantas));
+
+        $r = ['buscadas' => 0, 'aplicadas' => 0, 'sin_resultado' => 0, 'dudosas' => 0, 'errores' => 0];
+        foreach ($pend as $f) {
+            $html = HttpHelper::getHtmlTm('https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query='
+                . urlencode(trim($f['nombre'] . ' ' . $f['apellido'])));
+            $r['buscadas']++;
+            if (!is_string($html) || $html === '') { $r['errores']++; continue; }   // no se cachea: se reintenta
+
+            $hits = self::leerBusquedaTm($html);
+            $buenos = array_values(array_filter($hits, function ($h) use ($f) {
+                return self::mismoNombre($h['nombre'], $f['nombre'] . ' ' . $f['apellido']);
+            }));
+
+            $estado = 'dudosa';
+            if (!$hits) $estado = 'sin_resultado';
+            elseif (count($hits) === 1 && count($buenos) === 1 && $buenos[0]['tipo'] !== null) $estado = 'aplicada';
+
+            Cache::forever(self::claveTm($f['id']), ['estado' => $estado, 'hits' => array_slice($hits, 0, 5)]);
+
+            if ($estado === 'aplicada') {
+                $tipo = $buenos[0]['tipo'];
+                DB::table('jugadors')->where('id', $f['id'])->where('tipoJugador', 'Arquero')
+                    ->update(['tipoJugador' => $tipo, 'puesto_revisado_at' => now(), 'updated_at' => now()]);
+                if ($tipo !== 'Arquero') {
+                    DB::table('alineacions')->where('jugador_id', $f['id'])->where('orden', 0)
+                        ->update(['orden' => self::ordenDe($tipo)]);
+                }
+                $r['aplicadas']++;
+            } elseif ($estado === 'sin_resultado') {
+                $r['sin_resultado']++;
+            } else {
+                $r['dudosas']++;
+            }
+        }
+        $r['quedan'] = count(array_filter($this->sospechosas(), function ($f) {
+            return ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular') && Cache::get(self::claveTm($f['id'])) === null;
+        }));
+        return $r;
+    }
+
+    /** Lo que encontró la búsqueda en TM para una ficha, o null si no se buscó. */
+    public static function resultadoTm(int $id)
+    {
+        return Cache::get(self::claveTm($id));
+    }
+
+    private static function claveTm(int $id): string
+    {
+        return 'puestos_lf.tm.' . $id;
+    }
+
+    /**
+     * Los jugadores de la página de búsqueda rápida: id, nombre, puesto (texto
+     * de TM y mapeado). Los técnicos y agentes no tienen link `/profil/spieler/`.
+     */
+    public static function leerBusquedaTm(string $html): array
+    {
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+        libxml_clear_errors();
+        $xp = new \DOMXPath($dom);
+
+        $out = [];
+        foreach ($xp->query('//a[contains(@href, "/profil/spieler/")]') as $a) {
+            if (!preg_match('#/profil/spieler/(\d+)#', $a->getAttribute('href'), $m)) continue;
+            $id = $m[1];
+            $nombre = trim(preg_replace('/\s+/u', ' ', $a->textContent));
+            if (isset($out[$id]) || $nombre === '') continue;
+
+            // La fila de afuera de la tabla de resultados (adentro hay una
+            // tablita con foto, nombre y club).
+            $filas = $xp->query('ancestor::tr', $a);
+            $fila = $filas->length ? $filas->item(0) : null;
+            $puestoTm = '';
+            if ($fila) {
+                foreach ($xp->query('./td', $fila) as $td) {
+                    $t = trim(preg_replace('/\s+/u', ' ', $td->textContent));
+                    if (self::tipoDesdeTm($t) !== null && mb_strlen($t) < 30) { $puestoTm = $t; break; }
+                }
+            }
+            $out[$id] = ['tm_id' => $id, 'nombre' => $nombre, 'puesto_tm' => $puestoTm,
+                'tipo' => self::tipoDesdeTm($puestoTm),
+                'url' => 'https://www.transfermarkt.com/-/profil/spieler/' . $id];
+        }
+        return array_values($out);
+    }
+
+    /** «Goalkeeper», «Defender», «Centre-Back», «Midfield», «Attack»… → enum. */
+    public static function tipoDesdeTm(string $t)
+    {
+        $t = mb_strtolower(trim($t));
+        if ($t === '') return null;
+        if (preg_match('/goalkeeper|keeper|torwart/u', $t)) return 'Arquero';
+        if (preg_match('/defen|back\b|-back|sweeper|abwehr/u', $t)) return 'Defensor';
+        if (preg_match('/midfield|mittelfeld/u', $t)) return 'Medio';
+        if (preg_match('/attack|forward|striker|winger|sturm/u', $t)) return 'Delantero';
+        return null;
+    }
+
+    /** Mismas palabras sin tildes ni mayúsculas, en cualquier orden. */
+    public static function mismoNombre(string $a, string $b): bool
+    {
+        $pal = function ($x) {
+            $x = mb_strtolower(Str::ascii($x));
+            $w = preg_split('/[^a-z]+/', $x, -1, PREG_SPLIT_NO_EMPTY);
+            sort($w);
+            return $w;
+        };
+        $pa = $pal($a); $pb = $pal($b);
+        return $pa && $pa === $pb;
+    }
+
+    private static function ordenDe(string $tipo): int
+    {
+        return ['Arquero' => 0, 'Defensor' => 1, 'Medio' => 2, 'Delantero' => 3][$tipo] ?? 3;
     }
 
     /**
