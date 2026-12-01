@@ -96,7 +96,8 @@
                         <table class="table table-condensed" style="margin-bottom: .5em">
                             <thead><tr><th>¿Arquero?</th><th>Jugador</th>
                                 <th class="plf-num">Titular</th><th class="plf-num">1º titular</th>
-                                <th class="plf-num">Suplente</th><th class="plf-num">1º del banco</th></tr></thead>
+                                <th class="plf-num">Suplente</th><th class="plf-num">Entró por</th>
+                                <th class="plf-num">Dorsal</th><th>Buscar</th></tr></thead>
                             <tbody>
                             @foreach($lista as $f)
                                 <tr>
@@ -105,7 +106,11 @@
                                         @if($f['sugerido'])<span class="plf-sug">sugerido</span>@endif</td>
                                     <td><a href="{{ route('jugadores.edit', $f['id']) }}" target="_blank">{{ $nombre($f) }}</a></td>
                                     <td class="plf-num">{{ $f['tit'] }}</td><td class="plf-num">{{ $f['prim_tit'] }}</td>
-                                    <td class="plf-num">{{ $f['sup'] }}</td><td class="plf-num">{{ $f['prim_sup'] }}</td>
+                                    <td class="plf-num">{{ $f['sup'] }}</td>
+                                    <td class="plf-num">{{ $f['entro_por_arquero'] === null ? 'no entró' : ($f['entro_por_arquero'] ? 'el arquero' : 'campo') }}</td>
+                                    <td class="plf-num">{{ $f['dorsales'] !== '' ? $f['dorsales'] : '—' }}</td>
+                                    <td><a href="https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query={{ urlencode(trim($f['nombre'].' '.$f['apellido'])) }}"
+                                           target="_blank" rel="noopener">TM</a></td>
                                 </tr>
                             @endforeach
                             </tbody>

@@ -82,7 +82,8 @@ class PuestosLivefutbol
                    COALESCE(SUM(a.tipo = 'Titular'), 0)                  AS tit,
                    COALESCE(SUM(a.tipo = 'Titular' AND a.id = p.id), 0)  AS prim_tit,
                    COALESCE(SUM(a.tipo = 'Suplente'), 0)                 AS sup,
-                   COALESCE(SUM(a.tipo = 'Suplente' AND a.id = p.id), 0) AS prim_sup
+                   COALESCE(SUM(a.tipo = 'Suplente' AND a.id = p.id), 0) AS prim_sup,
+                   GROUP_CONCAT(DISTINCT a.dorsal ORDER BY a.dorsal SEPARATOR ', ') AS dorsales
             FROM sos s
             JOIN jugadors j ON j.id = s.id
             JOIN personas pe ON pe.id = j.persona_id
@@ -115,6 +116,7 @@ class PuestosLivefutbol
             $out[(int) $f->id] = [
                 'id' => (int) $f->id, 'nombre' => (string) $f->nombre, 'apellido' => (string) $f->apellido,
                 'tit' => $tit, 'prim_tit' => $pt, 'sup' => $sup, 'prim_sup' => $ps,
+                'dorsales' => (string) $f->dorsales,
                 'clase' => $clase, 'sugerido' => $sugerido, 'entro_por_arquero' => $porArquero,
                 'equipo_id' => null,
             ];
