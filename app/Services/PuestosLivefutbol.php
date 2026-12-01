@@ -179,6 +179,11 @@ class PuestosLivefutbol
         $pend = array_slice($pend, 0, max(1, $cuantas));
 
         $r = ['buscadas' => 0, 'aplicadas' => 0, 'sin_resultado' => 0, 'dudosas' => 0, 'errores' => 0];
+
+        // 1) Las búsquedas. 2) El puesto de los apareados sale del perfil en la
+        // API (`positionGroup`, de a 50 por llamada), no de la celda de la
+        // página: hay jugadores con la celda de posición vacía (Pontdemé).
+        $apareados = [];   // ficha id => ['f' => fila, 'hit' => hit]
         foreach ($pend as $f) {
             $html = HttpHelper::getHtmlTm('https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query='
                 . urlencode(trim($f['nombre'] . ' ' . $f['apellido'])));
@@ -190,23 +195,34 @@ class PuestosLivefutbol
                 return self::mismoNombre($h['nombre'], $f['nombre'] . ' ' . $f['apellido']);
             }));
 
-            $estado = 'dudosa';
-            if (!$hits) $estado = 'sin_resultado';
-            elseif (count($hits) === 1 && count($buenos) === 1 && $buenos[0]['tipo'] !== null) $estado = 'aplicada';
-
+            if (count($hits) === 1 && count($buenos) === 1) {
+                $apareados[$f['id']] = ['f' => $f, 'hits' => $hits];
+                continue;
+            }
+            $estado = $hits ? 'dudosa' : 'sin_resultado';
             Cache::forever(self::claveTm($f['id']), ['estado' => $estado, 'hits' => array_slice($hits, 0, 5)]);
+            $r[$hits ? 'dudosas' : 'sin_resultado']++;
+        }
+
+        $grupos = $this->gruposTm(array_map(function ($x) { return $x['hits'][0]['tm_id']; }, array_values($apareados)));
+
+        foreach ($apareados as $id => $x) {
+            $hit = $x['hits'][0];
+            $tipo = $grupos[(string) $hit['tm_id']] ?? $hit['tipo'];   // la API manda; la celda, de respaldo
+            if ($tipo !== null) $x['hits'][0]['tipo'] = $tipo;
+            if ($tipo !== null && $hit['puesto_tm'] === '') $x['hits'][0]['puesto_tm'] = $tipo . ' (API)';
+
+            $estado = $tipo !== null ? 'aplicada' : 'dudosa';
+            Cache::forever(self::claveTm($id), ['estado' => $estado, 'hits' => $x['hits']]);
 
             if ($estado === 'aplicada') {
-                $tipo = $buenos[0]['tipo'];
-                DB::table('jugadors')->where('id', $f['id'])->where('tipoJugador', 'Arquero')
+                DB::table('jugadors')->where('id', $id)->where('tipoJugador', 'Arquero')
                     ->update(['tipoJugador' => $tipo, 'puesto_revisado_at' => now(), 'updated_at' => now()]);
                 if ($tipo !== 'Arquero') {
-                    DB::table('alineacions')->where('jugador_id', $f['id'])->where('orden', 0)
+                    DB::table('alineacions')->where('jugador_id', $id)->where('orden', 0)
                         ->update(['orden' => self::ordenDe($tipo)]);
                 }
                 $r['aplicadas']++;
-            } elseif ($estado === 'sin_resultado') {
-                $r['sin_resultado']++;
             } else {
                 $r['dudosas']++;
             }
@@ -215,6 +231,36 @@ class PuestosLivefutbol
             return ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular') && Cache::get(self::claveTm($f['id'])) === null;
         }));
         return $r;
+    }
+
+    /**
+     * `positionGroup` de cada jugador de TM, por la API (de a 50 por llamada,
+     * igual que `TmDetallePartido::traerPerfiles()`), ya pasado al enum.
+     *
+     * @return array  tm_id => 'Arquero'|'Defensor'|'Medio'|'Delantero'
+     */
+    private function gruposTm(array $tmIds): array
+    {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique(array_filter($tmIds))), 50) as $tanda) {
+            $qs = implode('&', array_map(function ($id) { return 'ids[]=' . urlencode($id); }, $tanda));
+            $json = HttpHelper::getJson('https://tmapi.transfermarkt.technology/players?' . $qs);
+            if (!is_array($json) || empty($json)) continue;
+            $data = isset($json['data']) ? $json['data'] : $json;
+            if (isset($data['players']) && is_array($data['players'])) $data = $data['players'];
+            foreach ($data as $clave => $p) {
+                if (!is_array($p)) continue;
+                $id = $p['id'] ?? ($p['playerId'] ?? (!is_int($clave) ? $clave : null));
+                $g = strtoupper((string) ($p['attributes']['positionGroup'] ?? ''));
+                $tipo = null;
+                if ($g === 'GOALKEEPER') $tipo = 'Arquero';
+                elseif ($g === 'DEFENDER') $tipo = 'Defensor';
+                elseif ($g === 'MIDFIELD' || $g === 'MIDFIELDER') $tipo = 'Medio';
+                elseif ($g === 'FORWARD' || $g === 'STRIKER' || $g === 'ATTACK') $tipo = 'Delantero';
+                if ($id !== null && $tipo !== null) $out[(string) $id] = $tipo;
+            }
+        }
+        return $out;
     }
 
     /** Lo que encontró la búsqueda en TM para una ficha, o null si no se buscó. */
