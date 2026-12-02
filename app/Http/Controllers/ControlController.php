@@ -127,6 +127,20 @@ class ControlController extends Controller
     }
 
     /**
+     * «Arquero equivocado»: le pone a cada penal convertido el arquero que
+     * estaba en cancha (sólo donde se pudo determinar). Respeta los filtros.
+     */
+    public function corregirArqueros(Request $request)
+    {
+        set_time_limit(0);
+        $r = app(ControlPenales::class)->corregirMalCargados($this->controles->filtrosDesde($request));
+        $this->controles->invalidarConteos();
+
+        return back()->with('success', 'Penales corregidos: '.$r['corregidos'].'.'
+            .($r['salteados'] ? ' Sin tocar (no se pudo determinar el arquero): '.$r['salteados'].'.' : ''));
+    }
+
+    /**
      * Junta las parejas de cambios que quedaron partidas por el descuento.
      *
      * Un cambio son dos filas sin vínculo entre sí: si a una le corrigieron el

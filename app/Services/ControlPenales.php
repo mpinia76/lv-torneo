@@ -171,6 +171,29 @@ class ControlPenales
         return $malas;
     }
 
+    /**
+     * Le pone al penal convertido el arquero que estaba en cancha, en todos
+     * los «Arquero equivocado» del filtro donde el arquero SÍ se pudo
+     * determinar. Los que dicen «no se pudo determinar» no se tocan.
+     *
+     * Nació para limpiar los penales que se habían cargado a fichas de LF que
+     * figuraban como 'Arquero' sin serlo (ver PuestosLivefutbol). Se calcula
+     * de nuevo (sin el cache de 15') para no escribir con datos viejos.
+     *
+     * @return array ['corregidos' => n, 'salteados' => n]
+     */
+    public function corregirMalCargados(array $filtros): array
+    {
+        $r = ['corregidos' => 0, 'salteados' => 0];
+        foreach ($this->buscarMalCargados($filtros) as $fila) {
+            if ($fila->arquero_id === null || empty($fila->penal_id)) { $r['salteados']++; continue; }
+            DB::table('penals')->where('id', (int) $fila->penal_id)->where('tipo', 'Convirtieron')
+                ->update(['jugador_id' => (int) $fila->arquero_id, 'updated_at' => now()]);
+            $r['corregidos']++;
+        }
+        return $r;
+    }
+
     // ------------------------------------------------------------------
     // Resolución del arquero
     // ------------------------------------------------------------------

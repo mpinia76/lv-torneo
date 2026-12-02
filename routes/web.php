@@ -173,6 +173,7 @@ Route::group(['prefix' => 'admin', 'middleware' => 'auth'], function()
     Route::get('controles/torneos', [ControlTorneoController::class, 'index'])->name('controles.torneos');
     Route::post('controles/recalcular', [ControlController::class, 'recalcular'])->name('controles.recalcular');
     Route::post('controles/penales/aplicar', [ControlController::class, 'aplicarPenales'])->name('controles.penales.aplicar');
+    Route::post('controles/penales/corregir-arqueros', [ControlController::class, 'corregirArqueros'])->name('controles.penales.corregirArqueros');
     Route::post('controles/cambios/unir', [ControlController::class, 'unirCambios'])->name('controles.cambios.unir');
     Route::post('controles/sin-datos', [ControlController::class, 'marcarSinDatos'])->name('controles.sinDatos');
     Route::post('controles/rehacer', [ControlController::class, 'rehacerSeleccionados'])->name('controles.rehacer');

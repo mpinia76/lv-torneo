@@ -226,6 +226,23 @@
                     </div>
                 @endif
 
+                @if($clave === 'penales.mal_cargados')
+                    <div class="ctrl-aviso">
+                        <form method="POST" action="{{ route('controles.penales.corregirArqueros') }}"
+                              onsubmit="return confirm('A cada penal de esta lista se le va a poner como arquero el que dice «debería ser». Los que no tienen arquero determinable no se tocan. ¿Seguimos?')">
+                            @csrf
+                            @foreach($filtros as $k => $v)
+                                @if($v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endif
+                            @endforeach
+                            <button class="btn btn-warning btn-sm">Corregir el arquero de todos</button>
+                            <span style="margin-left:.5rem">
+                                Cambia el arquero cargado por el que dice <b>«debería ser»</b>, en todos los de la lista
+                                (con el filtro actual). Revisá antes que la sugerencia tenga sentido.
+                            </span>
+                        </form>
+                    </div>
+                @endif
+
                 @if(!empty($def['unir_cambios']))
                     <div class="ctrl-aviso">
                         <form method="POST" action="{{ route('controles.cambios.unir') }}"
