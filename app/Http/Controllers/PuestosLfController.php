@@ -66,6 +66,7 @@ class PuestosLfController extends Controller
             'sinBuscar' => $sinBuscar,
             'viejas'    => $viejas,
             'sinPistas' => count($this->puestos->sinPistas()),
+            'unicos'    => count($this->puestos->unicosEnCache()),
             'porClase' => $porClase,
             'aRevisar' => $aRevisar,
             'equipos'  => $equipos,
@@ -112,6 +113,18 @@ class PuestosLfController extends Controller
         return redirect()->route('controles.puestosLf')->with($tipo ? 'success' : 'error', $tipo
             ? 'Listo: la ficha #' . (int) $id . ' quedó como ' . $tipo . '.'
             : 'No pude cargar ese candidato (TM no dio su puesto, o la ficha ya no está en la lista).');
+    }
+
+    /** Las dudosas con un único candidato del mismo nombre, desde lo guardado. */
+    public function unicos()
+    {
+        set_time_limit(0);
+        $r = $this->puestos->aplicarUnicosEnCache();
+        app(Controles::class)->invalidarConteos();
+
+        return redirect()->route('controles.puestosLf')->with('success',
+            'Listo: ' . $r['aplicadas'] . ' con el puesto de su único candidato del mismo nombre'
+            . ($r['sin_puesto'] ? '; ' . $r['sin_puesto'] . ' quedaron porque TM no dio el puesto' : '') . '.');
     }
 
     /** Las «no está» sin ninguna pista de arquero, todas a SIN_PUESTO. */

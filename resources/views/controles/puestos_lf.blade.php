@@ -101,6 +101,15 @@
                     </form>
                 @endif
 
+                @if($unicos)
+                    <form method="POST" action="{{ route('controles.puestosLf.unicos') }}" style="margin: 1em 0">
+                        @csrf
+                        <button class="btn btn-primary btn-sm">Aplicar las {{ $unicos }} con un único candidato del mismo nombre</button>
+                        <span class="sub">TM trajo varios, pero uno solo se llama igual que la ficha (el resto son
+                            parecidos). No vuelve a buscar: pide el puesto a la API, 1 llamada cada 50.</span>
+                    </form>
+                @endif
+
                 @if($sinPistas)
                     <form method="POST" action="{{ route('controles.puestosLf.sinPistas') }}" style="margin: 1em 0"
                           onsubmit="return confirm('¿Pasar a {{ $sinPuesto }} las {{ $sinPistas }} fichas sin ninguna pista de arquero?');">

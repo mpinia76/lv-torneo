@@ -217,7 +217,10 @@ class PuestosLivefutbol
                 return self::mismoNombre($h['nombre'], $f['nombre'] . ' ' . $f['apellido']);
             }));
 
-            if (count($hits) === 1 && count($buenos) === 1) {
+            // Un solo candidato CON EL MISMO NOMBRE, aunque TM traiga otros
+            // parecidos (busca por aproximación: «Kévin Dumont» también trae
+            // a «Kevin Dumontant»).
+            if (count($buenos) === 1) {
                 $apareados[$f['id']] = ['f' => $f, 'hits' => $hits];
                 continue;
             }
@@ -226,9 +229,12 @@ class PuestosLivefutbol
             $r[$hits ? 'dudosas' : 'sin_resultado']++;
         }
 
-        $grupos = $this->gruposTm(array_map(function ($x) { return $x['hits'][0]['tm_id']; }, array_values($apareados)));
+        $grupos = $this->gruposTm(array_map(function ($x) {
+            return self::primeroElBueno($x['hits'], $x['f'])[0]['tm_id'];
+        }, array_values($apareados)));
 
         foreach ($apareados as $id => $x) {
+            $x['hits'] = self::primeroElBueno($x['hits'], $x['f']);
             $hit = $x['hits'][0];
             $tipo = $grupos[(string) $hit['tm_id']] ?? $hit['tipo'];   // la API manda; la celda, de respaldo
             if ($tipo !== null) $x['hits'][0]['tipo'] = $tipo;
@@ -282,6 +288,52 @@ class PuestosLivefutbol
             }
         }
         return $out;
+    }
+
+    /** Los hits con el candidato del mismo nombre primero. */
+    private static function primeroElBueno(array $hits, array $f): array
+    {
+        usort($hits, function ($a, $b) use ($f) {
+            $n = $f['nombre'] . ' ' . $f['apellido'];
+            return (int) self::mismoNombre($b['nombre'], $n) - (int) self::mismoNombre($a['nombre'], $n);
+        });
+        return $hits;
+    }
+
+    /**
+     * Las ya buscadas que quedaron «dudosas» con la regla vieja (exigía un solo
+     * resultado) pero tienen un único candidato con el mismo nombre. Se
+     * resuelven con lo guardado: no se vuelve a buscar, sólo se pide el puesto
+     * a la API (de a 50).
+     */
+    public function unicosEnCache(): array
+    {
+        $out = [];
+        foreach ($this->sospechosas() as $f) {
+            if ($f['clase'] !== 'mixto' && $f['clase'] !== 'sin_titular') continue;
+            $c = Cache::get(self::claveTm($f['id']));
+            if (($c['estado'] ?? null) !== 'dudosa') continue;
+            $buenos = array_filter($c['hits'] ?? [], function ($h) use ($f) {
+                return self::mismoNombre($h['nombre'], $f['nombre'] . ' ' . $f['apellido']);
+            });
+            if (count($buenos) === 1) $out[$f['id']] = ['f' => $f, 'hit' => reset($buenos), 'c' => $c];
+        }
+        return $out;
+    }
+
+    public function aplicarUnicosEnCache(): array
+    {
+        $lista = $this->unicosEnCache();
+        $grupos = $this->gruposTm(array_map(function ($x) { return $x['hit']['tm_id']; }, array_values($lista)));
+        $r = ['aplicadas' => 0, 'sin_puesto' => 0];
+        foreach ($lista as $id => $x) {
+            $tipo = $grupos[(string) $x['hit']['tm_id']] ?? $x['hit']['tipo'];
+            if ($tipo === null) { $r['sin_puesto']++; continue; }
+            $this->ponerTipo($id, $tipo);
+            Cache::forever(self::claveTm($id), array_merge($x['c'], ['estado' => 'aplicada', 'elegido' => $x['hit']['tm_id']]));
+            $r['aplicadas']++;
+        }
+        return $r;
     }
 
     /** Dorsales que suelen ser de arquero. Una ficha con uno de estos no entra
