@@ -101,6 +101,15 @@
                     </form>
                 @endif
 
+                @if($sinApi)
+                    <form method="POST" action="{{ route('controles.puestosLf.completar') }}" style="margin: 1em 0">
+                        @csrf
+                        <button class="btn btn-primary btn-sm">Completar los {{ $sinApi }} candidatos (puesto y nacimiento)</button>
+                        <span class="sub">pide a la API el perfil de cada candidato, de a 50 por llamada. Si la ficha
+                            tiene fecha de nacimiento y un solo candidato nació ese día, se resuelve sola.</span>
+                    </form>
+                @endif
+
                 @if($unicos)
                     <form method="POST" action="{{ route('controles.puestosLf.unicos') }}" style="margin: 1em 0">
                         @csrf
@@ -137,7 +146,8 @@
                                     <td><input type="hidden" name="ids[]" value="{{ $f['id'] }}">
                                         <input type="checkbox" name="arquero[]" value="{{ $f['id'] }}" @if($f['sugerido']) checked @endif>
                                         @if($f['sugerido'])<span class="plf-sug">sugerido</span>@endif</td>
-                                    <td><a href="{{ route('jugadores.edit', $f['id']) }}" target="_blank">{{ $nombre($f) }}</a></td>
+                                    <td><a href="{{ route('jugadores.edit', $f['id']) }}" target="_blank">{{ $nombre($f) }}</a>
+                                        @if($f['nacimiento'])<br><span class="text-muted" style="font-size:.85em">nac. {{ \Carbon\Carbon::parse($f['nacimiento'])->format('d/m/Y') }}</span>@endif</td>
                                     <td class="plf-num">{{ $f['tit'] }}</td><td class="plf-num">{{ $f['prim_tit'] }}</td>
                                     <td class="plf-num">{{ $f['sup'] }}</td>
                                     <td class="plf-num">{{ $f['entro_por_arquero'] === null ? 'no entró' : ($f['entro_por_arquero'] ? 'el arquero' : 'campo') }}</td>
@@ -152,6 +162,7 @@
                                             @foreach($r['hits'] as $h)
                                                 <a href="{{ $h['url'] }}" target="_blank" rel="noopener">{{ $h['nombre'] }}</a>
                                                 · {{ $h['puesto_tm'] ?: '?' }}
+                                                @if(!empty($h['nac']))<span class="text-muted">· {{ \Carbon\Carbon::parse($h['nac'])->format('d/m/Y') }}</span>@endif
                                                 <button class="btn btn-default btn-xs" formaction="{{ route('controles.puestosLf.usarTm') }}"
                                                         name="usar" value="{{ $f['id'] }}:{{ $h['tm_id'] }}"
                                                         title="Le carga a la ficha el puesto de este jugador de TM">usar este</button>

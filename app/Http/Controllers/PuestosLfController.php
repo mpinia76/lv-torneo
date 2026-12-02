@@ -67,6 +67,7 @@ class PuestosLfController extends Controller
             'viejas'    => $viejas,
             'sinPistas' => count($this->puestos->sinPistas()),
             'unicos'    => count($this->puestos->unicosEnCache()),
+            'sinApi'    => $this->puestos->candidatosSinApi(),
             'porClase' => $porClase,
             'aRevisar' => $aRevisar,
             'equipos'  => $equipos,
@@ -125,6 +126,18 @@ class PuestosLfController extends Controller
         return redirect()->route('controles.puestosLf')->with('success',
             'Listo: ' . $r['aplicadas'] . ' con el puesto de su único candidato del mismo nombre'
             . ($r['sin_puesto'] ? '; ' . $r['sin_puesto'] . ' quedaron porque TM no dio el puesto' : '') . '.');
+    }
+
+    /** Puesto y nacimiento de todos los candidatos, por la API. */
+    public function completar()
+    {
+        set_time_limit(0);
+        $r = $this->puestos->completarCandidatos();
+        app(Controles::class)->invalidarConteos();
+
+        return redirect()->route('controles.puestosLf')->with('success',
+            'Completé ' . $r['candidatos'] . ' candidatos con su puesto y fecha de nacimiento. '
+            . $r['por_fecha'] . ' fichas se resolvieron solas porque un único candidato nació el mismo día.');
     }
 
     /** Las «no está» sin ninguna pista de arquero, todas a SIN_PUESTO. */

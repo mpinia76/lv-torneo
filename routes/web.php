@@ -185,6 +185,7 @@ Route::group(['prefix' => 'admin', 'middleware' => 'auth'], function()
     Route::post('controles/puestos-lf/usar-tm', [\App\Http\Controllers\PuestosLfController::class, 'usarTm'])->name('controles.puestosLf.usarTm');
     Route::post('controles/puestos-lf/sin-pistas', [\App\Http\Controllers\PuestosLfController::class, 'sinPistas'])->name('controles.puestosLf.sinPistas');
     Route::post('controles/puestos-lf/unicos', [\App\Http\Controllers\PuestosLfController::class, 'unicos'])->name('controles.puestosLf.unicos');
+    Route::post('controles/puestos-lf/completar', [\App\Http\Controllers\PuestosLfController::class, 'completar'])->name('controles.puestosLf.completar');
     // Botón "LF": busca el partido en livefutbol (la primera vez) y redirige.
     Route::get('controles/livefutbol/{partido}', [ControlController::class, 'livefutbol'])->name('controles.livefutbol');
     Route::post('controles/livefutbol/{partido}', [ControlController::class, 'livefutbolGuardar'])->name('controles.livefutbol.guardar');

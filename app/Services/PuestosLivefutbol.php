@@ -85,7 +85,7 @@ class PuestosLivefutbol
                     WHERE j.tipoJugador = 'Arquero' AND j.puesto_revisado_at IS NULL{$filtroIds}),
             pt AS (SELECT a.partido_id, a.equipo_id, a.tipo, MIN(a.id) AS id FROM alineacions a
                    WHERE a.created_at >= ? GROUP BY a.partido_id, a.equipo_id, a.tipo)
-            SELECT s.id, pe.nombre, pe.apellido,
+            SELECT s.id, pe.nombre, pe.apellido, pe.nacimiento,
                    COALESCE(SUM(a.tipo = 'Titular'), 0)                  AS tit,
                    COALESCE(SUM(a.tipo = 'Titular' AND a.id = p.id), 0)  AS prim_tit,
                    COALESCE(SUM(a.tipo = 'Suplente'), 0)                 AS sup,
@@ -96,7 +96,7 @@ class PuestosLivefutbol
             JOIN personas pe ON pe.id = j.persona_id
             LEFT JOIN alineacions a ON a.jugador_id = s.id AND a.created_at >= ?
             LEFT JOIN pt p ON p.partido_id = a.partido_id AND p.equipo_id = a.equipo_id AND p.tipo = a.tipo
-            GROUP BY s.id, pe.nombre, pe.apellido
+            GROUP BY s.id, pe.nombre, pe.apellido, pe.nacimiento
         ", $bind);
 
         $entradas = $this->entradas(array_map(function ($f) { return (int) $f->id; }, $filas));
@@ -124,6 +124,7 @@ class PuestosLivefutbol
                 'id' => (int) $f->id, 'nombre' => (string) $f->nombre, 'apellido' => (string) $f->apellido,
                 'tit' => $tit, 'prim_tit' => $pt, 'sup' => $sup, 'prim_sup' => $ps,
                 'dorsales' => (string) $f->dorsales,
+                'nacimiento' => $f->nacimiento ? substr((string) $f->nacimiento, 0, 10) : null,
                 'clase' => $clase, 'sugerido' => $sugerido, 'entro_por_arquero' => $porArquero,
                 'equipo_id' => null,
             ];
@@ -269,6 +270,20 @@ class PuestosLivefutbol
     private function gruposTm(array $tmIds): array
     {
         $out = [];
+        foreach ($this->perfilesTm($tmIds) as $id => $p) {
+            if ($p['tipo'] !== null) $out[$id] = $p['tipo'];
+        }
+        return $out;
+    }
+
+    /**
+     * Puesto y fecha de nacimiento de cada jugador de TM, por la API.
+     *
+     * @return array  tm_id => ['tipo' => enum|null, 'nac' => 'Y-m-d'|null]
+     */
+    private function perfilesTm(array $tmIds): array
+    {
+        $out = [];
         foreach (array_chunk(array_values(array_unique(array_filter($tmIds))), 50) as $tanda) {
             $qs = implode('&', array_map(function ($id) { return 'ids[]=' . urlencode($id); }, $tanda));
             $json = HttpHelper::getJson('https://tmapi.transfermarkt.technology/players?' . $qs);
@@ -284,7 +299,10 @@ class PuestosLivefutbol
                 elseif ($g === 'DEFENDER') $tipo = 'Defensor';
                 elseif ($g === 'MIDFIELD' || $g === 'MIDFIELDER') $tipo = 'Medio';
                 elseif ($g === 'FORWARD' || $g === 'STRIKER' || $g === 'ATTACK') $tipo = 'Delantero';
-                if ($id !== null && $tipo !== null) $out[(string) $id] = $tipo;
+                $nacRaw = $p['lifeDates']['dateOfBirth'] ?? ($p['dateOfBirth'] ?? null);
+                $nac = null;
+                if ($nacRaw) { try { $nac = \Carbon\Carbon::parse($nacRaw)->format('Y-m-d'); } catch (\Exception $e) {} }
+                if ($id !== null) $out[(string) $id] = ['tipo' => $tipo, 'nac' => $nac];
             }
         }
         return $out;
@@ -334,6 +352,63 @@ class PuestosLivefutbol
             $r['aplicadas']++;
         }
         return $r;
+    }
+
+    /**
+     * Completa por la API el puesto y la fecha de nacimiento de TODOS los
+     * candidatos guardados (la página de búsqueda casi nunca trae el puesto).
+     * De a 50 ids por llamada. De paso, si la ficha tiene fecha de nacimiento
+     * y UN SOLO candidato nació ese día, le carga el puesto de ése: misma
+     * fecha + nombre parecido es la misma persona (Santiago Muñoz: 5 homónimos).
+     */
+    public function completarCandidatos(): array
+    {
+        $fichas = []; $ids = [];
+        foreach ($this->sospechosas() as $f) {
+            if ($f['clase'] !== 'mixto' && $f['clase'] !== 'sin_titular') continue;
+            $c = Cache::get(self::claveTm($f['id']));
+            if (empty($c['hits'])) continue;
+            $fichas[$f['id']] = ['f' => $f, 'c' => $c];
+            foreach ($c['hits'] as $h) if (empty($h['api'])) $ids[] = (string) $h['tm_id'];
+        }
+        $perfiles = $ids ? $this->perfilesTm($ids) : [];
+
+        $r = ['candidatos' => count(array_unique($ids)), 'por_fecha' => 0];
+        foreach ($fichas as $id => $x) {
+            $c = $x['c'];
+            foreach ($c['hits'] as &$h) {
+                $p = $perfiles[(string) $h['tm_id']] ?? null;
+                if (!$p) continue;
+                if ($p['tipo'] !== null) { $h['tipo'] = $p['tipo']; $h['puesto_tm'] = $p['tipo']; }
+                $h['nac'] = $p['nac'];
+                $h['api'] = true;
+            }
+            unset($h);
+            Cache::forever(self::claveTm($id), $c);
+
+            $nac = $x['f']['nacimiento'];
+            if (!$nac) continue;
+            $mismoDia = array_values(array_filter($c['hits'], function ($h) use ($nac) {
+                return !empty($h['nac']) && $h['nac'] === $nac;
+            }));
+            if (count($mismoDia) === 1 && $mismoDia[0]['tipo'] !== null) {
+                $this->ponerTipo($id, $mismoDia[0]['tipo']);
+                Cache::forever(self::claveTm($id), array_merge($c, ['estado' => 'aplicada', 'elegido' => $mismoDia[0]['tm_id']]));
+                $r['por_fecha']++;
+            }
+        }
+        return $r;
+    }
+
+    /** ¿Quedan candidatos sin completar por la API? */
+    public function candidatosSinApi(): int
+    {
+        $n = 0;
+        foreach ($this->sospechosas() as $f) {
+            if ($f['clase'] !== 'mixto' && $f['clase'] !== 'sin_titular') continue;
+            foreach ((Cache::get(self::claveTm($f['id']))['hits'] ?? []) as $h) if (empty($h['api'])) $n++;
+        }
+        return $n;
     }
 
     /** Dorsales que suelen ser de arquero. Una ficha con uno de estos no entra
