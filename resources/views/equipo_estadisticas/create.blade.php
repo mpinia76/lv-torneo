@@ -13,7 +13,7 @@
                         <dd>{{$equipo->nombre}} <img src="{{ url('images/'.removeAccents($equipo->pais).'.gif') }}" alt="{{ $equipo->pais }}"></dd></div>
                     <div class="col-md-6 mb-2"><dt>Socios</dt><dd>{{$equipo->socios}}</dd></div>
                     <div class="col-md-6 mb-2"><dt>Fundación</dt>
-                        <dd>{{date('d/m/Y', strtotime($equipo->fundacion))}} - {{Carbon::parse($equipo->fundacion)->age}} años</dd></div>
+                        <dd>@if($equipo->fecha('fundacion')){{ $equipo->fecha('fundacion') }} - {{ $equipo->antiguedad() }} años@else — @endif</dd></div>
                     <div class="col-md-6 mb-2"><dt>Estadio</dt><dd>{{$equipo->estadio}}</dd></div>
                 </div>
             </div>

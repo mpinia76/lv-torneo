@@ -26,7 +26,7 @@
 
             <div class="form-group col-xs-12 col-sm-6 col-md-4">
                 <dt>Fundación</dt>
-                <dd>{{date('Y-m-d', strtotime($equipo->fundacion))}}</dd>
+                <dd>{{ $equipo->fecha('fundacion', 'Y-m-d') ?: '—' }}</dd>
 
             </div>
             <div class="form-group col-xs-12 col-sm-6 col-md-4">

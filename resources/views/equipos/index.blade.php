@@ -53,7 +53,7 @@
                 <td>{{$equipo->nombre}}</td>
                 <td>{{$equipo->estadio}}</td>
 
-                <td>{{Carbon::parse($equipo->fundacion)->age}}</td>
+                <td>{{ $equipo->antiguedad() ?? '—' }}</td>
                 <td>{{$equipo->pais}}</td>
                 <td>
                     <div class="d-flex">
