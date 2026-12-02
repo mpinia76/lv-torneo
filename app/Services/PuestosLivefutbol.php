@@ -55,8 +55,9 @@ class PuestosLivefutbol
 
     /** Versión de la lectura de TM con que se guardó cada búsqueda. 1 = antes
      *  de controlar que la página sea la búsqueda (pudo guardar «no está»
-     *  falsos); 2 = con `esBusquedaDe()`. «Volver a buscar» repite las < 2. */
-    const VERSION_TM = 2;
+     *  falsos); 2 = con `esBusquedaDe()`; 3 = sin cortar los candidatos en 5
+     *  (el bueno podía quedar afuera). «Volver a buscar» repite las < 3. */
+    const VERSION_TM = 3;
 
     public static function disponible(): bool
     {
@@ -226,7 +227,7 @@ class PuestosLivefutbol
                 continue;
             }
             $estado = $hits ? 'dudosa' : 'sin_resultado';
-            Cache::forever(self::claveTm($f['id']), ['estado' => $estado, 'hits' => array_slice($hits, 0, 5), 'v' => self::VERSION_TM]);
+            Cache::forever(self::claveTm($f['id']), ['estado' => $estado, 'hits' => array_slice($hits, 0, 25), 'v' => self::VERSION_TM]);
             $r[$hits ? 'dudosas' : 'sin_resultado']++;
         }
 
