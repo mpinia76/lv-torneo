@@ -24,8 +24,18 @@ class Jugador extends Model
         static::creating(function (Jugador $j) {
             if (trim((string) $j->tipoJugador) === '') {
                 $j->tipoJugador = 'Delantero';
+                // Queda pendiente en Controles → «Puestos de LF».
+                if (self::hayMarcaSinConfirmar()) $j->puesto_sin_confirmar_at = now();
             }
         });
+    }
+
+    /** La columna llega con una migración: hasta correrla, no se escribe. */
+    private static function hayMarcaSinConfirmar(): bool
+    {
+        static $hay = null;
+        if ($hay === null) $hay = \Illuminate\Support\Facades\Schema::hasColumn('jugadors', 'puesto_sin_confirmar_at');
+        return $hay;
     }
 
     public function persona() {

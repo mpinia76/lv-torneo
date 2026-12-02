@@ -22,7 +22,8 @@
         <h1 class="display-6">Puestos de LF</h1>
         <p class="ctrl-intro">
             Fichas creadas desde livefutbol que quedaron como <b>Arquero</b> porque la ficha de LF no traía el puesto
-            (la base ponía el primer valor de la lista). Sin arreglar, el control de penales elige cualquiera de ellas
+            (la base ponía el primer valor de la lista), y fichas nuevas que se crearon <b>sin puesto</b> (quedan
+            como {{ $sinPuesto }} hasta que se confirman acá). Sin arreglar, el control de penales elige cualquiera de ellas
             como el arquero del partido.
             El puesto se deduce del <b>orden de la alineación de LF</b>, que lista primero al arquero: sólo se miran
             alineaciones escritas desde el {{ \Carbon\Carbon::parse($desde)->format('d/m/Y') }} (las de TM no
@@ -34,7 +35,7 @@
         @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
 
         @if($total === 0)
-            <div class="alert alert-success">No queda ninguna ficha de LF marcada como arquero sin revisar.</div>
+            <div class="alert alert-success">No hay fichas con el puesto sin confirmar.</div>
         @else
             <table class="table table-condensed" style="max-width: 760px">
                 <thead><tr><th>Clase</th><th class="plf-num">Fichas</th><th>Qué se hace</th></tr></thead>

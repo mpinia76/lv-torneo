@@ -17,6 +17,11 @@ use Illuminate\Support\Str;
  * penales elegía cualquiera como el arquero del partido. El alta ya está
  * arreglada en `App\Jugador::booted()`; esto corrige lo que quedó.
  *
+ * DESDE EL 2026-12-02 TAMBIÉN LAS NUEVAS. Una ficha que se crea sin puesto
+ * (cualquier importador) queda 'Delantero' con `puesto_sin_confirmar_at`, y
+ * aparece acá hasta que se confirma. Las mismas clases valen para ellas:
+ * «arquero» la pasa a 'Arquero', «no_arquero» la deja en 'Delantero'.
+ *
  * DE DÓNDE SALE EL PUESTO. LF no da la posición y TM no tiene a estos
  * jugadores (por eso se cargaron de LF). Lo que sí queda es el ORDEN: LF lista
  * primero al arquero, y `alineacions.id` conserva el orden en que se cargó
@@ -80,10 +85,15 @@ class PuestosLivefutbol
             $filtroIds = ' AND j.id IN (' . implode(',', $ids) . ')';
         }
 
+        // Las creadas sin puesto desde que existe la marca (cualquier importador).
+        $pendientes = Schema::hasColumn('jugadors', 'puesto_sin_confirmar_at')
+            ? ' OR j.puesto_sin_confirmar_at IS NOT NULL' : '';
+
         $filas = DB::select("
             WITH lf AS (SELECT DISTINCT ref_id FROM livefutbol_personas WHERE rol = 'jugador'),
-            sos AS (SELECT j.id FROM jugadors j JOIN lf ON lf.ref_id = j.id
-                    WHERE j.tipoJugador = 'Arquero' AND j.puesto_revisado_at IS NULL{$filtroIds}),
+            sos AS (SELECT j.id FROM jugadors j
+                    WHERE j.puesto_revisado_at IS NULL{$filtroIds}
+                      AND ((j.tipoJugador = 'Arquero' AND j.id IN (SELECT ref_id FROM lf)){$pendientes})),
             pt AS (SELECT a.partido_id, a.equipo_id, a.tipo, MIN(a.id) AS id FROM alineacions a
                    WHERE a.created_at >= ? GROUP BY a.partido_id, a.equipo_id, a.tipo)
             SELECT s.id, pe.nombre, pe.apellido, pe.nacimiento,
@@ -469,12 +479,10 @@ class PuestosLivefutbol
 
     private function ponerTipo(int $id, string $tipo): void
     {
-        DB::table('jugadors')->where('id', $id)->where('tipoJugador', 'Arquero')
+        DB::table('jugadors')->where('id', $id)->whereNull('puesto_revisado_at')
             ->update(['tipoJugador' => $tipo, 'puesto_revisado_at' => now(), 'updated_at' => now()]);
-        if ($tipo !== 'Arquero') {
-            DB::table('alineacions')->where('jugador_id', $id)->where('orden', 0)
-                ->update(['orden' => self::ordenDe($tipo)]);
-        }
+        // `orden` guarda el puesto: se acomoda al que quedó (arquero 0 … delantero 3).
+        DB::table('alineacions')->where('jugador_id', $id)->update(['orden' => self::ordenDe($tipo)]);
     }
 
     /** Lo que encontró la búsqueda en TM para una ficha, o null si no se buscó. */
@@ -650,15 +658,16 @@ class PuestosLivefutbol
     private function confirmarArqueros(array $ids): void
     {
         foreach (array_chunk($ids, 500) as $tanda) {
-            DB::table('jugadors')->whereIn('id', $tanda)
-                ->update(['puesto_revisado_at' => now()]);
+            DB::table('jugadors')->whereIn('id', $tanda)->whereNull('puesto_revisado_at')
+                ->update(['tipoJugador' => 'Arquero', 'puesto_revisado_at' => now(), 'updated_at' => now()]);
+            DB::table('alineacions')->whereIn('jugador_id', $tanda)->update(['orden' => 0]);
         }
     }
 
     private function sacarDeArquero(array $ids): void
     {
         foreach (array_chunk($ids, 500) as $tanda) {
-            DB::table('jugadors')->whereIn('id', $tanda)->where('tipoJugador', 'Arquero')
+            DB::table('jugadors')->whereIn('id', $tanda)->whereNull('puesto_revisado_at')
                 ->update(['tipoJugador' => self::SIN_PUESTO, 'puesto_revisado_at' => now(), 'updated_at' => now()]);
             // `alineacions.orden` guarda el puesto (arquero 0, desconocido 3):
             // si queda en 0 la ficha se sigue ordenando como arquero.
