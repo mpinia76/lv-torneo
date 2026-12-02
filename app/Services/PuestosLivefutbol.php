@@ -238,12 +238,7 @@ class PuestosLivefutbol
             Cache::forever(self::claveTm($id), ['estado' => $estado, 'hits' => $x['hits'], 'v' => self::VERSION_TM]);
 
             if ($estado === 'aplicada') {
-                DB::table('jugadors')->where('id', $id)->where('tipoJugador', 'Arquero')
-                    ->update(['tipoJugador' => $tipo, 'puesto_revisado_at' => now(), 'updated_at' => now()]);
-                if ($tipo !== 'Arquero') {
-                    DB::table('alineacions')->where('jugador_id', $id)->where('orden', 0)
-                        ->update(['orden' => self::ordenDe($tipo)]);
-                }
+                $this->ponerTipo($id, $tipo);
                 $r['aplicadas']++;
             } else {
                 $r['dudosas']++;
@@ -287,6 +282,71 @@ class PuestosLivefutbol
             }
         }
         return $out;
+    }
+
+    /** Dorsales que suelen ser de arquero. Una ficha con uno de estos no entra
+     *  en el pase en bloque de `pasarSinPistas()`: se mira a mano. */
+    const DORSALES_ARQUERO = [1, 12, 13, 16, 23, 25, 30, 33, 40, 99];
+
+    /**
+     * «Usar este»: le carga a la ficha el puesto del candidato de TM elegido.
+     * El candidato tiene que estar entre los que se guardaron en la búsqueda.
+     * Si la celda de puesto venía vacía, se lo pide a la API (1 llamada).
+     *
+     * @return string|null  el puesto cargado, o null si no se pudo
+     */
+    public function usarCandidato(int $id, string $tmId)
+    {
+        if (!$this->sospechosas([$id])) return null;
+        $c = Cache::get(self::claveTm($id));
+        $hit = null;
+        foreach (($c['hits'] ?? []) as $h) {
+            if ((string) $h['tm_id'] === $tmId) { $hit = $h; break; }
+        }
+        if (!$hit) return null;
+
+        $tipo = $this->gruposTm([$tmId])[$tmId] ?? $hit['tipo'];
+        if ($tipo === null) return null;
+
+        $this->ponerTipo($id, $tipo);
+        Cache::forever(self::claveTm($id), array_merge($c, ['estado' => 'aplicada', 'elegido' => $tmId]));
+        return $tipo;
+    }
+
+    /**
+     * Las que no tienen nada que mirar: sólo suplentes, que TM no tiene
+     * (búsqueda sin resultados), que no entraron nunca por el arquero y sin
+     * dorsal de arquero. Revisarlas una por una no da más información.
+     */
+    public function sinPistas(): array
+    {
+        $out = [];
+        foreach ($this->sospechosas() as $f) {
+            if ($f['clase'] !== 'sin_titular' || $f['entro_por_arquero'] === true) continue;
+            $c = Cache::get(self::claveTm($f['id']));
+            if (($c['estado'] ?? null) !== 'sin_resultado') continue;
+            $dors = array_filter(array_map('intval', explode(',', (string) $f['dorsales'])));
+            if (array_intersect($dors, self::DORSALES_ARQUERO)) continue;
+            $out[] = $f;
+        }
+        return $out;
+    }
+
+    public function pasarSinPistas(): int
+    {
+        $ids = array_column($this->sinPistas(), 'id');
+        $this->sacarDeArquero($ids);
+        return count($ids);
+    }
+
+    private function ponerTipo(int $id, string $tipo): void
+    {
+        DB::table('jugadors')->where('id', $id)->where('tipoJugador', 'Arquero')
+            ->update(['tipoJugador' => $tipo, 'puesto_revisado_at' => now(), 'updated_at' => now()]);
+        if ($tipo !== 'Arquero') {
+            DB::table('alineacions')->where('jugador_id', $id)->where('orden', 0)
+                ->update(['orden' => self::ordenDe($tipo)]);
+        }
     }
 
     /** Lo que encontró la búsqueda en TM para una ficha, o null si no se buscó. */

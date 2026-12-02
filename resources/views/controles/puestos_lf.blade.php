@@ -101,6 +101,17 @@
                     </form>
                 @endif
 
+                @if($sinPistas)
+                    <form method="POST" action="{{ route('controles.puestosLf.sinPistas') }}" style="margin: 1em 0"
+                          onsubmit="return confirm('¿Pasar a {{ $sinPuesto }} las {{ $sinPistas }} fichas sin ninguna pista de arquero?');">
+                        @csrf
+                        <button class="btn btn-warning btn-sm">Pasar a {{ $sinPuesto }} las {{ $sinPistas }} sin pistas</button>
+                        <span class="sub">sólo suplentes, que TM no tiene, que nunca entraron por el arquero y sin
+                            dorsal de arquero ({{ implode(', ', \App\Services\PuestosLivefutbol::DORSALES_ARQUERO) }}).
+                            Si alguno era arquero y recibió un penal, aparece en Penales sin cargar.</span>
+                    </form>
+                @endif
+
                 @foreach($aRevisar as $equipoId => $lista)
                     <form method="POST" action="{{ route('controles.puestosLf.equipo') }}" class="plf-equipo">
                         @csrf
@@ -131,7 +142,11 @@
                                         @else
                                             @foreach($r['hits'] as $h)
                                                 <a href="{{ $h['url'] }}" target="_blank" rel="noopener">{{ $h['nombre'] }}</a>
-                                                · {{ $h['puesto_tm'] ?: '?' }}@if(!$loop->last)<br>@endif
+                                                · {{ $h['puesto_tm'] ?: '?' }}
+                                                <button class="btn btn-default btn-xs" formaction="{{ route('controles.puestosLf.usarTm') }}"
+                                                        name="usar" value="{{ $f['id'] }}:{{ $h['tm_id'] }}"
+                                                        title="Le carga a la ficha el puesto de este jugador de TM">usar este</button>
+                                                @if(!$loop->last)<br>@endif
                                             @endforeach
                                         @endif
                                     </td>

@@ -65,6 +65,7 @@ class PuestosLfController extends Controller
             'tm'        => $tm,
             'sinBuscar' => $sinBuscar,
             'viejas'    => $viejas,
+            'sinPistas' => count($this->puestos->sinPistas()),
             'porClase' => $porClase,
             'aRevisar' => $aRevisar,
             'equipos'  => $equipos,
@@ -99,6 +100,28 @@ class PuestosLfController extends Controller
             . $r['dudosas'] . ' con varios resultados o nombre distinto, ' . $r['sin_resultado'] . ' sin resultado'
             . ($r['errores'] ? ', ' . $r['errores'] . ' en que TM no devolvió la búsqueda (se reintentan)' : '')
             . '. Quedan ' . $r['quedan'] . ' sin buscar y ' . $r['viejas'] . ' buscadas antes del control (las repite «volver a buscar»).');
+    }
+
+    /** «Usar este» en un candidato de TM: viene como «ficha:tm_id». */
+    public function usarTm(Request $request)
+    {
+        list($id, $tmId) = array_pad(explode(':', (string) $request->input('usar'), 2), 2, '');
+        $tipo = $this->puestos->usarCandidato((int) $id, preg_replace('/\D/', '', $tmId));
+        app(Controles::class)->invalidarConteos();
+
+        return redirect()->route('controles.puestosLf')->with($tipo ? 'success' : 'error', $tipo
+            ? 'Listo: la ficha #' . (int) $id . ' quedó como ' . $tipo . '.'
+            : 'No pude cargar ese candidato (TM no dio su puesto, o la ficha ya no está en la lista).');
+    }
+
+    /** Las «no está» sin ninguna pista de arquero, todas a SIN_PUESTO. */
+    public function sinPistas()
+    {
+        $n = $this->puestos->pasarSinPistas();
+        app(Controles::class)->invalidarConteos();
+
+        return redirect()->route('controles.puestosLf')->with('success',
+            'Listo: ' . $n . ' fichas sin ninguna pista de arquero pasaron a ' . PuestosLivefutbol::SIN_PUESTO . '.');
     }
 
     public function equipo(Request $request)
