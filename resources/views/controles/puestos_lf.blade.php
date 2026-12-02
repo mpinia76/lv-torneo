@@ -88,13 +88,13 @@
                     en los mixtos, si fue primer titular en más de la mitad de sus partidos; en los suplentes, si
                     entró alguna vez por el arquero (ojo con dos cambios en el mismo minuto).</p>
 
-                @if($sinBuscar || count($tm) > $sinBuscar)
+                @if($sinBuscar || $viejas)
                     <form method="POST" action="{{ route('controles.puestosLf.buscarTm') }}" style="margin: 1em 0">
                         @csrf
                         <button class="btn btn-primary btn-sm">Buscar en TM las próximas</button>
                         <input type="number" name="n" value="25" min="1" max="100" style="width: 5em">
                         <label style="font-weight: normal; margin: 0 .5em"><input type="checkbox" name="repetir" value="1">
-                            volver a buscar también las ya buscadas</label>
+                            volver a buscar las {{ $viejas }} buscadas antes del control</label>
                         <span class="sub">de {{ $sinBuscar }} sin buscar · 1 llamada cada una. Si TM da un solo
                             jugador con el mismo nombre, le carga su puesto real (Arquero, Defensor, Medio o Delantero)
                             y sale de la lista; si no, queda acá con los candidatos.</span>

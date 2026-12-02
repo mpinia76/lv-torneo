@@ -53,6 +53,11 @@ class PuestosLivefutbol
      *  lo mismo que hace `alineacions.orden` con lo desconocido (3). */
     const SIN_PUESTO = 'Delantero';
 
+    /** Versión de la lectura de TM con que se guardó cada búsqueda. 1 = antes
+     *  de controlar que la página sea la búsqueda (pudo guardar «no está»
+     *  falsos); 2 = con `esBusquedaDe()`. «Volver a buscar» repite las < 2. */
+    const VERSION_TM = 2;
+
     public static function disponible(): bool
     {
         return Schema::hasTable('livefutbol_personas') && Schema::hasColumn('jugadors', 'puesto_revisado_at');
@@ -164,9 +169,13 @@ class PuestosLivefutbol
     {
         // `$repetir`: también las ya buscadas que quedaron sin aplicar (se
         // usa después de cambiar cómo se lee la página de TM).
+        // Con `$repetir` sólo vuelven las guardadas ANTES del control de
+        // `esBusquedaDe()` (sin la marca `v`): las de después ya son buenas, y
+        // sin esto cada tanda repetía siempre las mismas 25 primeras.
         $pend = array_filter($this->sospechosas(), function ($f) use ($repetir) {
-            return ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular')
-                && ($repetir || Cache::get(self::claveTm($f['id'])) === null);
+            if ($f['clase'] !== 'mixto' && $f['clase'] !== 'sin_titular') return false;
+            $c = Cache::get(self::claveTm($f['id']));
+            return $c === null || ($repetir && (int) ($c['v'] ?? 0) < self::VERSION_TM);
         });
         // En el orden de la pantalla (equipo por nombre), así la tanda llena
         // lo que se ve arriba.
@@ -213,7 +222,7 @@ class PuestosLivefutbol
                 continue;
             }
             $estado = $hits ? 'dudosa' : 'sin_resultado';
-            Cache::forever(self::claveTm($f['id']), ['estado' => $estado, 'hits' => array_slice($hits, 0, 5)]);
+            Cache::forever(self::claveTm($f['id']), ['estado' => $estado, 'hits' => array_slice($hits, 0, 5), 'v' => self::VERSION_TM]);
             $r[$hits ? 'dudosas' : 'sin_resultado']++;
         }
 
@@ -226,7 +235,7 @@ class PuestosLivefutbol
             if ($tipo !== null && $hit['puesto_tm'] === '') $x['hits'][0]['puesto_tm'] = $tipo . ' (API)';
 
             $estado = $tipo !== null ? 'aplicada' : 'dudosa';
-            Cache::forever(self::claveTm($id), ['estado' => $estado, 'hits' => $x['hits']]);
+            Cache::forever(self::claveTm($id), ['estado' => $estado, 'hits' => $x['hits'], 'v' => self::VERSION_TM]);
 
             if ($estado === 'aplicada') {
                 DB::table('jugadors')->where('id', $id)->where('tipoJugador', 'Arquero')
@@ -240,9 +249,13 @@ class PuestosLivefutbol
                 $r['dudosas']++;
             }
         }
-        $r['quedan'] = count(array_filter($this->sospechosas(), function ($f) {
-            return ($f['clase'] === 'mixto' || $f['clase'] === 'sin_titular') && Cache::get(self::claveTm($f['id'])) === null;
-        }));
+        $r['quedan'] = 0; $r['viejas'] = 0;
+        foreach ($this->sospechosas() as $f) {
+            if ($f['clase'] !== 'mixto' && $f['clase'] !== 'sin_titular') continue;
+            $c = Cache::get(self::claveTm($f['id']));
+            if ($c === null) $r['quedan']++;
+            elseif ((int) ($c['v'] ?? 0) < self::VERSION_TM) $r['viejas']++;
+        }
         return $r;
     }
 

@@ -57,10 +57,14 @@ class PuestosLfController extends Controller
             foreach ($lista as $f) $tm[$f['id']] = PuestosLivefutbol::resultadoTm($f['id']);
         }
         $sinBuscar = count(array_filter($tm, function ($x) { return $x === null; }));
+        $viejas = count(array_filter($tm, function ($x) {
+            return $x !== null && (int) ($x['v'] ?? 0) < PuestosLivefutbol::VERSION_TM;
+        }));
 
         return view('controles.puestos_lf', [
             'tm'        => $tm,
             'sinBuscar' => $sinBuscar,
+            'viejas'    => $viejas,
             'porClase' => $porClase,
             'aRevisar' => $aRevisar,
             'equipos'  => $equipos,
@@ -94,7 +98,7 @@ class PuestosLfController extends Controller
             'Busqué ' . $r['buscadas'] . ' en TM: ' . $r['aplicadas'] . ' con el puesto cargado, '
             . $r['dudosas'] . ' con varios resultados o nombre distinto, ' . $r['sin_resultado'] . ' sin resultado'
             . ($r['errores'] ? ', ' . $r['errores'] . ' en que TM no devolvió la búsqueda (se reintentan)' : '')
-            . '. Quedan ' . $r['quedan'] . ' sin buscar.');
+            . '. Quedan ' . $r['quedan'] . ' sin buscar y ' . $r['viejas'] . ' buscadas antes del control (las repite «volver a buscar»).');
     }
 
     public function equipo(Request $request)
