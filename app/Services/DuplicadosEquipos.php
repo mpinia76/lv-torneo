@@ -312,6 +312,7 @@ class DuplicadosEquipos
             'fundacion' => $fund,
             'norm'      => $norm,
             'red'       => $red,
+            'crudos'    => array_values(array_unique($tokens)),
             'seq'       => implode(' ', $red),
             'orden'     => implode(' ', $ordenado),
             'utiles'    => implode(' ', $utiles),
@@ -467,26 +468,54 @@ class DuplicadosEquipos
 
         // Todo igual menos una palabra, y esa palabra es casi la misma:
         // «Olympique Lyon» / «Olympique Lyonnais».
-        if (count($faltaEnY) === 1 && count($faltaEnX) === 1 && count($rx) === count($ry)) {
-            $u = $faltaEnY[0]; $v = $faltaEnX[0];
-            $corto = strlen($u) <= strlen($v) ? $u : $v;
-            $largo = $corto === $u ? $v : $u;
-            if (strlen($corto) >= 4 && strpos($largo, $corto) === 0) {
-                return ['puntaje' => 82, 'motivo' => 'cambia una sola palabra, y una es el comienzo de la otra ('
-                    . $u . ' / ' . $v . ')'];
-            }
-            if (strlen($corto) >= 4 && levenshtein($u, $v) <= 2) {
-                return ['puntaje' => 80, 'motivo' => 'cambia una sola palabra, por una o dos letras ('
-                    . $u . ' / ' . $v . ')'];
+        //
+        // Se prueba con las palabras reducidas Y con las palabras como están
+        // escritas, porque la reducción (pensada para apellidos) a veces ALEJA
+        // dos grafías en vez de acercarlas: «g» antes de e/i pasa a «j», así que
+        // «hamburger» queda «amburjer» y «hamburgo» queda «amburgo» — tres letras
+        // de distancia, cuando escritas están a dos. Por eso Hamburger SV /
+        // Hamburgo SV no aparecía.
+        $p = self::unaPalabra($rx, $ry);
+        if ($p) return $p;
+        $p = self::unaPalabra($x['crudos'], $y['crudos']);
+        if ($p) return $p;
+
+        // Último recurso: el nombre entero a una o dos letras de distancia
+        // (también reducido o tal cual, por lo mismo).
+        foreach ([[$x['seq'], $y['seq']], [$x['norm'], $y['norm']]] as $par) {
+            list($s, $t) = $par;
+            if (strlen($s) >= 8 && abs(strlen($s) - strlen($t)) <= 2 && levenshtein($s, $t) <= 2) {
+                return ['puntaje' => 78, 'motivo' => 'el nombre entero está a una o dos letras de distancia'];
             }
         }
 
-        // Último recurso: el nombre entero a una o dos letras de distancia.
-        if (strlen($x['seq']) >= 8 && abs(strlen($x['seq']) - strlen($y['seq'])) <= 2
-            && levenshtein($x['seq'], $y['seq']) <= 2) {
-            return ['puntaje' => 78, 'motivo' => 'el nombre entero está a una o dos letras de distancia'];
-        }
+        return null;
+    }
 
+    /**
+     * El escalón «cambia una sola palabra», sobre una lista de palabras
+     * (reducidas o tal cual). `null` si no aplica.
+     */
+    private static function unaPalabra(array $rx, array $ry): ?array
+    {
+        $faltaEnY = array_values(array_diff($rx, $ry));
+        $faltaEnX = array_values(array_diff($ry, $rx));
+
+        if (count($faltaEnY) !== 1 || count($faltaEnX) !== 1 || count($rx) !== count($ry)) return null;
+
+        $u = $faltaEnY[0]; $v = $faltaEnX[0];
+        $corto = strlen($u) <= strlen($v) ? $u : $v;
+        $largo = $corto === $u ? $v : $u;
+        if (strlen($corto) < 4) return null;
+
+        if (strpos($largo, $corto) === 0) {
+            return ['puntaje' => 82, 'motivo' => 'cambia una sola palabra, y una es el comienzo de la otra ('
+                . $u . ' / ' . $v . ')'];
+        }
+        if (levenshtein($u, $v) <= 2) {
+            return ['puntaje' => 80, 'motivo' => 'cambia una sola palabra, por una o dos letras ('
+                . $u . ' / ' . $v . ')'];
+        }
         return null;
     }
 
