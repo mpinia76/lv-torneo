@@ -20,6 +20,7 @@
         .ctrl-ctor .ctrl-num { text-align: center; white-space: nowrap; }
         .ctrl-ctor .ctrl-eqs { margin-top: .3em; font-size: .85em; }
         .ctrl-ctor .ctrl-eqs img { height: 1.2em; vertical-align: middle; margin-right: .2em; }
+        .ctrl-ctor .ctrl-logo { height: 1.6em; width: 1.6em; object-fit: contain; vertical-align: middle; margin-right: .35em; }
     </style>
 
     <div class="container-fluid ctrl ctrl-ctor">
@@ -146,7 +147,13 @@
                             @php $detTorneo = $detalle[$filaTorneo->id] ?? null; @endphp
                             <tr>
                                 <td>
+                                    @if($filaTorneo->escudo)
+                                        <img class="ctrl-logo" src="{{ url('images/'.$filaTorneo->escudo) }}" alt="">
+                                    @endif
                                     <b>{{ $filaTorneo->nombre }} {{ $filaTorneo->year }}</b>
+                                    @if(!$filaTorneo->escudo)
+                                        <span class="ctrl-chip mal" title="El torneo no tiene logo cargado (Editar → escudo)">sin logo</span>
+                                    @endif
                                     <span class="ctrl-sub">#{{ $filaTorneo->id }} · {{ $filaTorneo->tipo }} · {{ $filaTorneo->ambito }}</span>
                                     @if($filaTorneo->parcial)
                                         <span class="ctrl-chip neutro">parcial</span>
