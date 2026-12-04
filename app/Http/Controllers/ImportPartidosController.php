@@ -3991,6 +3991,26 @@ class ImportPartidosController extends Controller
             foreach ($vec as $rs) if (count($rs) > 1) { $choca = true; break; }
             if (!$choca) continue;
 
+            // UNA FASE LIGA NO TIENE ZONAS. Conference League 2025/26, «Grupo
+            // GP»: 36 equipos, 6 partidos cada uno contra 6 rivales distintos
+            // sorteados. En un sorteo así casi cualquier par tiene un rival en
+            // común, y esto inventaba «Zona 1..4» y 58 «Cruces» con partidos de
+            // una sola tabla. La firma: más de 8 equipos, NINGÚN cruce
+            // repetido y todos con la misma cantidad de rivales. Un cuadrangular
+            // a ida y vuelta repite cruces, y con una final los dos finalistas
+            // tienen un rival más que el resto: ninguno de los dos casos entra
+            // acá. La fase liga la reparte en fechas `partirRondaEnFechas()`.
+            $vecesPar = []; $repite = false;
+            foreach ($is as $i) {
+                $p = [$eq($i, 'l'), $eq($i, 'v')]; sort($p);
+                $k = implode('-', $p);
+                if (isset($vecesPar[$k])) { $repite = true; break; }
+                $vecesPar[$k] = true;
+            }
+            $grados = [];
+            foreach ($vec as $rs) $grados[count($rs)] = true;
+            if (count($vec) > 8 && !$repite && count($grados) === 1) continue;
+
             $padre = [];
             foreach (array_keys($vec) as $e) $padre[$e] = $e;
             $raiz = function ($e) use (&$padre) {
