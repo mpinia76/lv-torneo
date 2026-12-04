@@ -2086,8 +2086,83 @@ class ImportPartidosController extends Controller
                 $filas[$i]['motivo'] = $porRonda
                     ? 'ya cargado, con la fecha corrida ' . abs($corrido) . ' día(s)'
                     : 'ya cargado';
+                $filas[$i]['por_ronda'] = $porRonda;
             } else {
                 $filas[$i]['estado'] = 'nuevo';
+            }
+        }
+        return $this->unPartidoUnaFila($filas);
+    }
+
+    /**
+     * UN PARTIDO TUYO, UNA SOLA FILA DE TM. Las dos pasadas emparejan cada fila
+     * por su cuenta y nada impedía que dos filas se quedaran con el mismo
+     * partido. Pasó con los playoffs MLS 2026 (POUS): la 1ª ronda es al mejor
+     * de 3, y el partido 1 y el 3 se juegan en la misma cancha. TM llama al 3
+     * «Eliminatorias de la 1ª ronda», que da número 1 igual que «1ª Ronda -
+     * Ida», así que la segunda pasada lo ataba al partido 1 (candidato único: el
+     * 2 tiene la localía al revés). Resultado: el partido 3 nunca figuraba como
+     * nuevo, la pantalla contaba 21 cargados sobre 18, y «corregir horarios»
+     * —con el 3 todavía sin jugar— le pisaba al partido 1 el día del 3.
+     *
+     * Cuando dos o más filas caen en el mismo partido se queda UNA:
+     *   1. la única cuyo resultado coincide con el que tenés cargado;
+     *   2. si no la hay, la única que lo encontró el mismo día (primera pasada).
+     * Las demás quedan «nuevo»: son el otro partido de la serie. Si no hay forma
+     * de elegir, quedan todas «conflicto» sin partido_id y no se escribe nada
+     * sobre ese partido. El resultado va primero a propósito: si el día ya quedó
+     * pisado, la primera pasada señala justo a la fila equivocada.
+     */
+    private function unPartidoUnaFila(array $filas)
+    {
+        $porPartido = [];
+        foreach ($filas as $i => $f) {
+            if (($f['estado'] ?? '') === 'duplicado' && !empty($f['partido_id'])) {
+                $porPartido[(int) $f['partido_id']][] = $i;
+            }
+        }
+
+        foreach ($porPartido as $pid => $idx) {
+            if (count($idx) < 2) continue;
+            $p = \App\Partido::find($pid);
+
+            $porResultado = [];
+            if ($p && $p->golesl !== null && $p->golesv !== null) {
+                foreach ($idx as $i) {
+                    $f = $filas[$i];
+                    if ($f['goles_favor'] === null || $f['goles_contra'] === null || !empty($f['por_penales'])) continue;
+                    $mismaLocalia = (int) $p->equipol_id === (int) $f['equipo_id'];
+                    $gl = $mismaLocalia ? (int) $f['goles_favor'] : (int) $f['goles_contra'];
+                    $gv = $mismaLocalia ? (int) $f['goles_contra'] : (int) $f['goles_favor'];
+                    if ($gl === (int) $p->golesl && $gv === (int) $p->golesv) $porResultado[] = $i;
+                }
+            }
+            $mismoDia = array_values(array_filter($idx, function ($i) use ($filas) {
+                return empty($filas[$i]['por_ronda']);
+            }));
+
+            $queda = null;
+            if (count($porResultado) === 1) $queda = $porResultado[0];
+            elseif (count($porResultado) === 0 && count($mismoDia) === 1) $queda = $mismoDia[0];
+
+            $gameIds = [];
+            foreach ($idx as $i) $gameIds[] = (string) $filas[$i]['external_id'];
+
+            foreach ($idx as $i) {
+                if ($i === $queda) continue;
+                $filas[$i]['partido_id'] = null;
+                $filas[$i]['dia_base']   = null;
+                $filas[$i]['corrido']    = 0;
+                $filas[$i]['por_ronda']  = false;
+                if ($queda !== null) {
+                    $filas[$i]['estado'] = 'nuevo';
+                    $filas[$i]['motivo'] = 'otro partido de la serie: el #' . $pid
+                        . ' es el del gameId ' . $filas[$queda]['external_id'];
+                } else {
+                    $filas[$i]['estado'] = 'conflicto';
+                    $filas[$i]['motivo'] = 'el #' . $pid . ' lo reclaman los gameId ' . implode(', ', $gameIds)
+                        . ' y no hay cómo saber cuál es: miralo a mano';
+                }
             }
         }
         return $filas;
