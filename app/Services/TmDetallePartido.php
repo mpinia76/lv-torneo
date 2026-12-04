@@ -804,6 +804,11 @@ class TmDetallePartido
                             . ($this->motivoMarcador ?: 'Transfermarkt todavía no lo da por jugado') . '.');
                     }
 
+                    // La hora: los partidos que entraron por el calendario en
+                    // HTML de una fase de grupos/liga llegan a las 00:00 (esa
+                    // tabla de TM no tiene columna de hora). Ver completarHora().
+                    $this->completarHora($game, $partido, true);
+
                     // El DT del club dirigido ya lo pudo haber cargado el
                     // importador de partidos: nunca pisamos ni duplicamos, sólo
                     // agregamos el que falte.
@@ -835,6 +840,8 @@ class TmDetallePartido
                 $informe['error'] = 'Error guardando el detalle: ' . $e->getMessage();
                 Log::error('TmDetallePartido partido ' . $partido->id . ': ' . $e->getMessage(), []);
             }
+        } else {
+            $this->completarHora($game, $partido, false);
         }
 
         $informe['avisos']   = $this->avisos;
@@ -2051,6 +2058,57 @@ class TmDetallePartido
         $cuando = isset($game['baseDetails']['date']['dateTimeUTC'])
             ? strtotime((string) $game['baseDetails']['date']['dateTimeUTC']) : null;
         return !$cuando || $cuando < time();
+    }
+
+    /**
+     * Completa la HORA del partido con la del JSON de `/game/{id}`.
+     *
+     * Por qué existe: el calendario en HTML de Transfermarkt (el camino para
+     * las temporadas cerradas) no tiene columna de hora en las fases de grupos
+     * o de liga —sí en las eliminatorias—, así que esos partidos entran a las
+     * 00:00. Visto en la Europa League 2025/26: la fecha 8 de la fase liga
+     * llegó entera a las 00:00 y las semifinales con su hora.
+     *
+     * Reglas, las mismas que la pantalla usa para la fecha:
+     *  - sólo si el partido está a las 00:00:00 (una hora cargada no se pisa);
+     *  - sólo si TM da el MISMO DÍA. El día nunca se toca acá: a los partidos
+     *    postergados TM les deja la fecha original, y para eso está el aviso
+     *    «La fecha no coincide» con su botón;
+     *  - sólo si TM tiene la hora definida (`isTimeDefined`).
+     *
+     * `dateTimeUTC` viene en UTC; `date()` lo pasa al timezone de
+     * config/app.php (hora argentina), como diaDesdeJson() del controlador.
+     *
+     * @param bool $escribir false = vista previa: sólo avisa lo que haría.
+     */
+    private function completarHora(array $game, Partido $partido, $escribir)
+    {
+        $actual = (string) $partido->dia;
+        if (strlen($actual) < 10) return false;
+        if (strlen($actual) >= 19 && substr($actual, 11, 8) !== '00:00:00') return false;
+
+        $fecha = isset($game['baseDetails']['date']) && is_array($game['baseDetails']['date'])
+            ? $game['baseDetails']['date'] : [];
+        if (empty($fecha['isTimeDefined']) || empty($fecha['dateTimeUTC'])) return false;
+
+        $ts = strtotime((string) $fecha['dateTimeUTC']);
+        if (!$ts) return false;
+
+        $tm = date('Y-m-d H:i:s', $ts);
+        if (substr($tm, 0, 10) !== substr($actual, 0, 10)) return false;
+        if (substr($tm, 11, 8) === '00:00:00') return false;
+
+        if (!$escribir) {
+            $this->aviso('Al guardar le completo la hora: ' . substr($tm, 11, 5)
+                . ' (hoy está a las 00:00; Transfermarkt la da para el mismo día).');
+            return false;
+        }
+
+        DB::table('partidos')->where('id', $partido->id)->update(['dia' => $tm]);
+        $partido->dia = $tm;
+        $partido->syncOriginalAttribute('dia');
+        $this->aviso('Le completé la hora: ' . substr($tm, 11, 5) . ' (estaba a las 00:00).');
+        return true;
     }
 
     private function completarMarcador(array $game, Partido $partido, array $lados)
