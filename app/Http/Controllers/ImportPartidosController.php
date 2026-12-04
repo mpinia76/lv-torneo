@@ -674,8 +674,9 @@ class ImportPartidosController extends Controller
                         ? '<b>' . $sinHora . '</b> partido(s) vinieron <b>sin hora</b> (TM no la tiene): figuran a '
                         . 'las 00:00. '
                         : '')
-                    . '«Guardar, corregir horarios y cargar resultados» <b>sólo completa la hora</b> de los partidos '
-                    . 'que tenés a las 00:00 el mismo día que dice TM; no pisa una hora cargada. '
+                    . '«Guardar, corregir horarios y cargar resultados» pone día y hora de TM en los partidos '
+                    . '<b>todavía por jugarse</b>; en los jugados <b>sólo completa la hora</b> de los que tenés a las 00:00 '
+                    . 'el mismo día que dice TM, y no pisa una hora cargada. '
                     . 'Los partidos definidos <b>por penales</b> quedan sin marcador: el calendario '
                     . 'publica la tanda sumada a los 90\' y no hay con qué separarla.'
                     . ($sinRonda ? ' Además, <b>' . $sinRonda . '</b> partido(s) quedaron sin número de fecha '
@@ -815,8 +816,8 @@ class ImportPartidosController extends Controller
                 . ($refrescar
                     ? ($fuenteHtml
                         ? ($refrescadas
-                            ? ' Completé la hora de <b>' . $refrescadas . '</b> partidos que estaban a las 00:00.'
-                            : ' Ningún partido cargado estaba a las 00:00 con la hora disponible en TM.')
+                            ? ' Corregí día u hora de <b>' . $refrescadas . '</b> partidos (los por jugarse, o los que estaban a las 00:00).'
+                            : ' Ningún partido por jugarse cambió de horario y ninguno estaba a las 00:00 con la hora disponible en TM.')
                         : ($refrescadas
                             ? ' Actualicé el horario de <b>' . $refrescadas . '</b> partidos que todavía no se jugaron.'
                             : ' Ningún horario necesitaba corrección.'))
@@ -2242,13 +2243,39 @@ class ImportPartidosController extends Controller
      * Esto la completa, jugados o no, con tres condiciones: que TM la traiga,
      * que el partido esté a las 00:00:00 y que sea el MISMO DÍA que dice TM.
      * Si el día no coincide es un reprogramado y ése se mira aparte.
+     *
+     * EXCEPCIÓN: LOS QUE TODAVÍA NO SE JUGARON. Para un partido por jugarse
+     * TM es la programación vigente, igual que en `refrescarHorarios()`, y no
+     * hay «fecha original» que proteger. Sin esto el modo HTML no corregía
+     * nunca un partido cargado antes de que saliera el horario oficial: las
+     * semis del Clausura 2026 quedaron el sábado 5 a las 00:00 y TM decía
+     * domingo 6, 19:00 y 22:00 — el botón no las tocaba porque el día no
+     * coincidía. Se limita a días de hoy en adelante: un partido viejo que
+     * figura sin jugar (suspendido, nunca reanudado) no se mueve.
      */
     private function completarHoras(array $filas)
     {
         $n = 0;
+        $hoy = date('Y-m-d');
         foreach ($filas as $f) {
-            if (!empty($f['sin_hora']) || empty($f['partido_id']) || empty($f['dia'])) continue;
+            if (empty($f['partido_id']) || empty($f['dia'])) continue;
             $dia = substr((string) $f['dia'], 0, 19);
+
+            if (empty($f['terminado']) && substr($dia, 0, 10) >= $hoy) {
+                $p = \App\Partido::find($f['partido_id']);
+                if (!$p) continue;
+                $actual = (string) $p->dia;
+                // Sin hora en TM: se mueve sólo el día y queda la hora cargada.
+                $nueva = !empty($f['sin_hora'])
+                    ? substr($dia, 0, 10) . ' ' . (strlen($actual) >= 19 ? substr($actual, 11, 8) : '00:00:00')
+                    : $dia;
+                if (substr($actual, 0, 16) === substr($nueva, 0, 16)) continue;
+                $p->forceFill(['dia' => $nueva])->save();
+                $n++;
+                continue;
+            }
+
+            if (!empty($f['sin_hora'])) continue;
             if (substr($dia, 11, 8) === '00:00:00') continue;
             $p = \App\Partido::find($f['partido_id']);
             if (!$p) continue;
