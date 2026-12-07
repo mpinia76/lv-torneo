@@ -93,7 +93,10 @@ class ControlTorneos
             $fila->fechas_tabla       = $fechas[$fila->id]['total'] ?? 0;
             $fila->fechas_incompletas = $fechas[$fila->id]['incompletas'] ?? 0;
             $fila->con_llaves         = isset($llaves[$fila->id]);
-            $fila->falta_final        = isset($llaves[$fila->id]) && !$llaves[$fila->id];
+            // Sin ningún partido el torneo no está «en curso»: está sin cargar
+            // (eso ya lo dice el chip «sin partidos»).
+            $fila->falta_final        = isset($llaves[$fila->id]) && !$llaves[$fila->id]
+                                        && (int) $fila->partidos > 0;
         }
 
         return $filas;

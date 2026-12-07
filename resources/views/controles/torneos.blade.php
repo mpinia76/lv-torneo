@@ -171,7 +171,7 @@
                                     @elseif($filaTorneo->sin_resultado > 0)
                                         <span class="ctrl-chip aviso" title="Partidos sin resultado cargado">en curso · {{ $filaTorneo->sin_resultado }} sin resultado</span>
                                     @endif
-                                    @if(!empty($filaTorneo->falta_final) && $lista !== 'cerrados')
+                                    @if(!empty($filaTorneo->falta_final) && $lista === 'sin_posiciones')
                                         <span class="ctrl-chip aviso" title="La última fecha de los playoffs/llaves no es una final (más de dos equipos) o el grupo de llaves está vacío: faltan rondas por cargar">en curso · faltan rondas hasta la final</span>
                                     @endif
 
