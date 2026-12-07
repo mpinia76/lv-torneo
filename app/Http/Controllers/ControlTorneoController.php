@@ -38,7 +38,10 @@ class ControlTorneoController extends Controller
         if ($lista === 'sin_posiciones' && in_array($filtros['estado'], ['terminados', 'en_curso'], true)) {
             $enCurso = $filtros['estado'] === 'en_curso';
             $listas['sin_posiciones'] = array_values(array_filter($listas['sin_posiciones'], function ($t) use ($enCurso) {
-                return $enCurso ? $t->sin_resultado > 0 : ((int) $t->sin_resultado === 0 && $t->partidos > 0);
+                // Una copa (o liga con playoffs) sin la final cargada también
+                // está en curso, aunque lo cargado tenga todo resultado.
+                $sigue = $t->sin_resultado > 0 || !empty($t->falta_final);
+                return $enCurso ? $sigue : (!$sigue && $t->partidos > 0);
             }));
         }
 

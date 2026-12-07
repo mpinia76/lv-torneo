@@ -88,12 +88,94 @@ class ControlTorneos
         $filas = $q->orderByDesc('t.year')->orderBy('t.nombre')->get()->all();
 
         $fechas = $this->fechasPorTorneo(array_map(function ($t) { return $t->id; }, $filas));
+        $llaves = $this->llavesPorTorneo(array_map(function ($t) { return $t->id; }, $filas));
         foreach ($filas as $fila) {
             $fila->fechas_tabla       = $fechas[$fila->id]['total'] ?? 0;
             $fila->fechas_incompletas = $fechas[$fila->id]['incompletas'] ?? 0;
+            $fila->con_llaves         = isset($llaves[$fila->id]);
+            $fila->falta_final        = isset($llaves[$fila->id]) && !$llaves[$fila->id];
         }
 
         return $filas;
+    }
+
+    /**
+     * ¿La fase de llaves llegó a la final? Para los torneos con al menos un
+     * grupo de llaves (grupo SIN tabla de posiciones: «Playoffs» de una copa,
+     * la liguilla de una liga con playoffs, «Fase Final - Final» de Colombia).
+     *
+     * Por qué: «completo» en el control quería decir «la carga cierra», y una
+     * copa cargada sólo hasta la ronda que se jugó (DFB-Pokal 2026/27 con 1.ª,
+     * 2.ª ronda y octavos, todos con resultado) cerraba perfecto y salía como
+     * terminada sin estarlo. Las rondas que faltan todavía no existen en la
+     * base, así que no hay partido «sin resultado» que la delate.
+     *
+     * Regla: la ÚLTIMA fecha de los grupos de llaves (la del partido más
+     * reciente) tiene que ser una final = todos sus partidos entre los mismos
+     * dos equipos. Cubre la final a partido único (1 partido) y a ida y vuelta
+     * en la misma fecha (A–B y B–A); si la ida y la vuelta van en fechas
+     * separadas, la última tiene un solo partido. Un grupo de llaves todavía
+     * vacío cuenta como «falta la final»: la fase regular de un Clausura
+     * jugada y los playoffs sin cargar no es un torneo terminado.
+     *
+     * Los torneos sin grupo de llaves (ligas puras, copas que terminan en un
+     * cuadrangular con tabla) no aparecen en el resultado y siguen con el
+     * criterio de siempre.
+     *
+     * Límite conocido: un partido por el 3.er puesto cargado en la MISMA fecha
+     * que la final la hace ver como de 4 equipos.
+     *
+     * @return array [torneo_id => bool final cargada]
+     */
+    private function llavesPorTorneo(array $ids): array
+    {
+        $out = [];
+        if (!$ids) {
+            return $out;
+        }
+        $lista = implode(',', array_map('intval', $ids));
+
+        foreach (DB::select("SELECT DISTINCT torneo_id FROM grupos
+                              WHERE torneo_id IN ($lista) AND COALESCE(posiciones, 0) = 0") as $r) {
+            $out[(int) $r->torneo_id] = false;
+        }
+        if (!$out) {
+            return $out;
+        }
+
+        $partidos = DB::select(
+            "SELECT g.torneo_id, pa.fecha_id, pa.dia, pa.equipol_id, pa.equipov_id
+               FROM partidos pa
+               INNER JOIN fechas fe ON fe.id = pa.fecha_id
+               INNER JOIN grupos g  ON g.id = fe.grupo_id
+              WHERE g.torneo_id IN (" . implode(',', array_keys($out)) . ")
+                AND COALESCE(g.posiciones, 0) = 0"
+        );
+
+        // Última fecha de llaves de cada torneo: la del partido más reciente
+        // (sin día, desempata el id de fecha más alto).
+        $ultima = [];
+        foreach ($partidos as $p) {
+            $tid = (int) $p->torneo_id;
+            $clave = [(string) $p->dia, (int) $p->fecha_id];
+            if (!isset($ultima[$tid]) || $clave > $ultima[$tid]['clave']) {
+                $ultima[$tid] = ['clave' => $clave, 'fecha_id' => (int) $p->fecha_id];
+            }
+        }
+
+        $equipos = [];
+        foreach ($partidos as $p) {
+            $tid = (int) $p->torneo_id;
+            if (!isset($ultima[$tid]) || (int) $p->fecha_id !== $ultima[$tid]['fecha_id']) continue;
+            $equipos[$tid][(int) $p->equipol_id] = true;
+            $equipos[$tid][(int) $p->equipov_id] = true;
+        }
+
+        foreach ($equipos as $tid => $eqs) {
+            $out[$tid] = count($eqs) === 2;
+        }
+
+        return $out;
     }
 
     /**
