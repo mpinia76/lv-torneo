@@ -693,6 +693,13 @@ class PersonaDuplicadoController extends Controller
     {
         set_time_limit(0);
 
+        // DuplicadosPersonas::cargarPersonas() tiene a TODAS las personas en
+        // memoria para puntuar sin ir a la base, y con el tamaño actual ya no
+        // entra en los 256M del php.ini (FatalError "Allowed memory size",
+        // 2026-12-09). Se sube solo para esta acción, igual que el tiempo.
+        // Si algún día tampoco alcanza: `php artisan personas:duplicados`.
+        @ini_set('memory_limit', '1024M');
+
         $umbral    = max(1, min(100, (int) $request->input('umbral', DuplicadosPersonas::UMBRAL)));
         $reindexar = $request->boolean('reindexar');
 
