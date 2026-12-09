@@ -425,6 +425,15 @@ class TmFechas
         $html = HttpHelper::getHtmlContent($url);
         if (!is_string($html) || $html === '') return null;
 
+        // Fecha oculta por protección de datos: TM muestra "indeterminado (edad)"
+        // enlazado a su FAQ (#ds_info), pero el <a href=".../datum/AAAA-MM-DD">
+        // vacío que va al lado sigue trayendo la fecha real. No la tomamos: si TM
+        // la retiró a propósito (amateurs, GDPR), no la publicamos nosotros.
+        // Decisión del usuario, 2026-12-09.
+        if (self::fechaOcultaPorTm($html)) {
+            return null;
+        }
+
         if (preg_match('#/datum/(\d{4}-\d{2}-\d{2})#', $html, $m)) {
             return $m[1];
         }
@@ -442,6 +451,17 @@ class TmFechas
         }
 
         return null;
+    }
+
+    /**
+     * ¿La ficha tiene la fecha de nacimiento ocultada por protección de datos?
+     * TM deja el link /datum/ vacío y al lado "indeterminado" con link a
+     * /intern/faq/#ds_info. Se mira solo ese par pegado, no el #ds_info suelto,
+     * por si el link a la FAQ aparece en otra parte de la página.
+     */
+    public static function fechaOcultaPorTm(string $html): bool
+    {
+        return (bool) preg_match('~/datum/\d{4}-\d{2}-\d{2}"[^>]*>\s*</a>\s*<a[^>]+#ds_info~', $html);
     }
 
     /** Fecha suelta de TM (ISO, dd/mm/aaaa o "22 jul 1985") -> Y-m-d. */
