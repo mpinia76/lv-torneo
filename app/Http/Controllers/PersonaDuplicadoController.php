@@ -515,11 +515,25 @@ class PersonaDuplicadoController extends Controller
         $ids    = (array) $request->input('personas', []);
         $accion = $request->input('accion');
 
+        // "Revisar toda la lista con TM" no necesita tildes: va sobre todas.
+        if ($accion === 'tm_todos') {
+            $ids    = $this->idsArgentina();
+            $accion = 'tm';
+        }
+
         if (!$ids) {
             return redirect()->back()->withErrors(['error' => 'No tildaste ninguna persona.']);
         }
 
-        if ($accion === 'vaciar') {
+        if ($accion === 'tm') {
+            set_time_limit(0);
+            $r = NacionalidadPorDefecto::completarDesdeTm($ids, auth()->id());
+            $mensaje = "Se consultaron {$r['consultadas']} personas en Transfermarkt ({$r['llamadas']} llamadas):"
+                . " {$r['argentinas']} son argentinas (salen de la lista), {$r['corregidas']} con la nacionalidad corregida";
+            if ($r['sin_dato']) $mensaje .= ", {$r['sin_dato']} sin nacionalidad en TM";
+            $mensaje .= '.';
+            if ($r['sin_tm'])   $mensaje .= " {$r['sin_tm']} no tienen id de TM: esas van a mano.";
+        } elseif ($accion === 'vaciar') {
             $n = NacionalidadPorDefecto::vaciar($ids);
             $mensaje = ($n === 1 ? '1 persona quedó' : "{$n} personas quedaron") . ' sin nacionalidad.'
                 . ' Aparecen en "Problema en nacionalidad" hasta que se cargue la real.';

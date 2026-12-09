@@ -378,6 +378,13 @@
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <label class="small mb-0"><input type="checkbox" id="tildarTodos"> tildar todo lo visible</label>
                     <div>
+                        <button form="formArgentina" name="accion" value="tm_todos" class="btn btn-sm btn-primary"
+                                title="Pregunta a la API de TM (gratis) por todas las de la lista que tengan id de TM">
+                            Revisar toda la lista con TM
+                        </button>
+                        <button form="formArgentina" name="accion" value="tm" class="btn btn-sm btn-outline-primary">
+                            Traer de TM (tildadas)
+                        </button>
                         <button form="formArgentina" name="accion" value="vaciar" class="btn btn-sm btn-warning">
                             Dejar nacionalidad vacía
                         </button>
@@ -975,6 +982,9 @@
         });
 
         function confirmarArgentina(evento) {
+            if (evento.submitter && evento.submitter.value === 'tm_todos') {
+                return confirm('Se le va a preguntar a Transfermarkt por toda la lista. Puede tardar un minuto. ¿Seguís?');
+            }
             var n = document.querySelectorAll('.tildable:checked').length;
             if (n === 0) {
                 alert('No tildaste ninguna persona.');

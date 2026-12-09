@@ -101,6 +101,92 @@ class NacionalidadPorDefecto
             ->update($set);
     }
 
+    /**
+     * Le pregunta la nacionalidad a la API de Transfermarkt (gratis, de a 50)
+     * a los que tienen id de TM:
+     *  - TM dice Argentina  → se confirma (sale de la lista);
+     *  - TM dice otro país  → se corrige (solo si sigue diciendo 'Argentina');
+     *  - TM no la sabe      → queda para revisar a mano.
+     *
+     * Es la señal buena: "nunca jugó en un club argentino" atrapa a muchos
+     * argentinos de verdad que hicieron carrera afuera (Feuillassier, Ábalos);
+     * TM los distingue.
+     *
+     * @return array ['consultadas','argentinas','corregidas','sin_dato','sin_tm','llamadas']
+     */
+    public static function completarDesdeTm(array $ids, $userId = null): array
+    {
+        $r = ['consultadas' => 0, 'argentinas' => 0, 'corregidas' => 0, 'sin_dato' => 0, 'sin_tm' => 0, 'llamadas' => 0];
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids) {
+            return $r;
+        }
+
+        $paises = \App\Http\Controllers\JugadorController::paisesTM();
+
+        foreach (array_chunk($ids, 500) as $tramo) {
+            // [persona_id => ['tipo','rol_id','tm',...]] — una ficha por persona.
+            $fichas = TmFechas::fichas($tramo, false);
+
+            $porTipo = [];
+            foreach ($tramo as $pid) {
+                $f = $fichas[$pid] ?? null;
+                if (!$f || empty($f['tm'])) {
+                    $r['sin_tm']++;
+                    continue;
+                }
+                $porTipo[$f['tipo']][(string) $f['tm']][] = $pid;
+            }
+
+            foreach ($porTipo as $tipo => $porTm) {
+                foreach (array_chunk(array_keys($porTm), 50) as $tanda) {
+                    $perfiles = TmFechas::traerPerfiles($tipo, $tanda, $r);
+
+                    foreach ($tanda as $tm) {
+                        $personas = $porTm[$tm];
+                        $r['consultadas'] += count($personas);
+                        $pais = isset($perfiles[$tm]) ? self::nacionalidadDePerfil($perfiles[$tm], $paises) : null;
+
+                        if ($pais === null) {
+                            $r['sin_dato'] += count($personas);
+                        } elseif ($pais === self::PAIS) {
+                            $r['argentinas'] += self::confirmar($personas, $userId);
+                        } else {
+                            $r['corregidas'] += DB::table('personas')
+                                ->whereIn('id', $personas)
+                                ->where('nacionalidad', self::PAIS)
+                                ->update(['nacionalidad' => $pais]);
+                        }
+                    }
+                }
+            }
+        }
+
+        return $r;
+    }
+
+    /**
+     * Misma lectura que TmFechas::datosDePerfil(): jugadores y DTs traen la
+     * nacionalidad anidada, los árbitros plana.
+     */
+    private static function nacionalidadDePerfil(array $p, array $paises)
+    {
+        $candidatos = [
+            $p['nationalityDetails']['nationalities']['nationalityId'] ?? null,
+            $p['nationalityDetails']['nationalities'][0]['nationalityId'] ?? null,
+            $p['nationalities']['nationalityId'] ?? null,
+            $p['nationalities'][0]['nationalityId'] ?? null,
+            $p['nationalityId'] ?? null,
+        ];
+        foreach ($candidatos as $c) {
+            if ((int) $c > 0) {
+                return $paises[(int) $c] ?? null;
+            }
+        }
+
+        return null;
+    }
+
     /** "Es argentino": sale de la lista y no vuelve. */
     public static function confirmar(array $ids, $userId = null): int
     {
