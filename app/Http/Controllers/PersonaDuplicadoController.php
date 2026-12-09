@@ -473,9 +473,15 @@ class PersonaDuplicadoController extends Controller
      */
     private function idsArgentina(): array
     {
-        return Cache::remember(self::CACHE_ARGENTINA, 600, function () {
+        $ids = Cache::remember(self::CACHE_ARGENTINA, 600, function () {
             return NacionalidadPorDefecto::ids();
         });
+
+        // La caché no se entera cuando alguien corrige una ficha desde Editar
+        // (eso pasa por JugadorController/ArbitroController, no por acá). Se
+        // vuelve a mirar el estado actual de la lista cacheada —una consulta
+        // por id, barata— para que lo corregido desaparezca en el momento.
+        return $ids ? NacionalidadPorDefecto::siguenDudosas($ids) : [];
     }
 
     private function argentina(Request $request)

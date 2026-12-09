@@ -63,6 +63,22 @@ class PaisClubDudoso
         return $q->orderBy('e.nombre')->pluck('e.id')->map('intval')->all();
     }
 
+    /** De una lista cacheada, los que todavía dicen 'Argentina' y no fueron confirmados. */
+    public static function siguenDudosos(array $ids): array
+    {
+        $q = DB::table('equipos as e')->whereIn('e.id', $ids)->where('e.pais', self::PAIS);
+        if (Schema::hasTable(self::TABLA)) {
+            $q->whereNotExists(function ($s) {
+                $s->select(DB::raw(1))->from(self::TABLA . ' as r')->whereColumn('r.equipo_id', 'e.id');
+            });
+        }
+        $vigentes = array_flip($q->pluck('e.id')->map('intval')->all());
+
+        return array_values(array_filter($ids, function ($id) use ($vigentes) {
+            return isset($vigentes[(int) $id]);
+        }));
+    }
+
     /**
      * Lo que se muestra de cada club de la página, en pocas consultas:
      * partidos, torneos, el país de los rivales (la pista más clara de dónde es)

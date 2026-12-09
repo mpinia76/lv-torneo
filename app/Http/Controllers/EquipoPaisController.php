@@ -28,6 +28,8 @@ class EquipoPaisController extends Controller
         $ids    = Cache::remember(self::CACHE, 600, function () {
             return PaisClubDudoso::ids();
         });
+        // Lo corregido desde Editar (que no pasa por acá) sale en el momento.
+        $ids    = $ids ? PaisClubDudoso::siguenDudosos($ids) : [];
         $pagina = max(1, (int) $request->query('page', 1));
         $tramo  = array_slice($ids, ($pagina - 1) * self::POR_PAGINA, self::POR_PAGINA);
 

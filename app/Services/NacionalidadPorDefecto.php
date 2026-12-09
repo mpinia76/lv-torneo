@@ -78,6 +78,30 @@ class NacionalidadPorDefecto
     }
 
     /**
+     * De una lista ya calculada (cacheada), las que TODAVÍA dicen 'Argentina'
+     * y no fueron confirmadas. Mantiene el orden de entrada.
+     */
+    public static function siguenDudosas(array $ids): array
+    {
+        $vigentes = [];
+        foreach (array_chunk($ids, 1000) as $tramo) {
+            $q = DB::table('personas as p')->whereIn('p.id', $tramo)->where('p.nacionalidad', self::PAIS);
+            if (Schema::hasTable(self::TABLA_REVISADAS)) {
+                $q->whereNotExists(function ($s) {
+                    $s->select(DB::raw(1))->from(self::TABLA_REVISADAS . ' as r')->whereColumn('r.persona_id', 'p.id');
+                });
+            }
+            foreach ($q->pluck('p.id') as $id) {
+                $vigentes[(int) $id] = true;
+            }
+        }
+
+        return array_values(array_filter($ids, function ($id) use ($vigentes) {
+            return isset($vigentes[(int) $id]);
+        }));
+    }
+
+    /**
      * Deja vacía la nacionalidad de las tildadas. Solo toca las que siguen
      * diciendo 'Argentina' (si alguien ya la corrigió a mano, se respeta).
      * Con DB::table y no con el modelo: el saved() de Persona reindexa
