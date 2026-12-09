@@ -42,7 +42,7 @@ class NacionalidadPorDefecto
     /** Ids de las personas dudosas, ordenadas por apellido y nombre. */
     public static function ids(): array
     {
-        if (!Schema::hasColumn('equipos', 'pais')) {
+        if (!Schema::hasColumn('equipos', 'pais') || !self::fuentes()) {
             return [];
         }
 
@@ -123,13 +123,32 @@ class NacionalidadPorDefecto
      */
     private static function fuentes(): array
     {
-        return [
-            ['tabla' => 'jugadors', 'pivote' => 'plantilla_jugadors', 'fk' => 'jugador_id', 'via' => 'plantilla'],
-            ['tabla' => 'jugadors', 'pivote' => 'alineacions',        'fk' => 'jugador_id', 'via' => 'partido'],
-            ['tabla' => 'tecnicos', 'pivote' => 'plantilla_tecnicos', 'fk' => 'tecnico_id', 'via' => 'plantilla'],
-            ['tabla' => 'tecnicos', 'pivote' => 'partido_tecnicos',   'fk' => 'tecnico_id', 'via' => 'partido'],
-            ['tabla' => 'arbitros', 'pivote' => 'partido_arbitros',   'fk' => 'arbitro_id', 'via' => 'arbitro'],
+        static $validas = null;
+        if ($validas !== null) {
+            return $validas;
+        }
+
+        $todas = [
+            ['tabla' => 'jugadors', 'pivote' => 'plantilla_jugadors', 'fk' => 'jugador_id', 'via' => 'plantilla', 'campo' => 'plantilla_id'],
+            ['tabla' => 'jugadors', 'pivote' => 'alineacions',        'fk' => 'jugador_id', 'via' => 'partido',   'campo' => 'equipo_id'],
+            ['tabla' => 'tecnicos', 'pivote' => 'plantilla_tecnicos', 'fk' => 'tecnico_id', 'via' => 'plantilla', 'campo' => 'plantilla_id'],
+            ['tabla' => 'tecnicos', 'pivote' => 'partido_tecnicos',   'fk' => 'tecnico_id', 'via' => 'partido',   'campo' => 'equipo_id'],
+            ['tabla' => 'arbitros', 'pivote' => 'partido_arbitros',   'fk' => 'arbitro_id', 'via' => 'arbitro',   'campo' => 'partido_id'],
         ];
+
+        // No todas existen en producción (plantilla_tecnicos no está, 2026-12-09):
+        // una tabla que falta hacía caer la pantalla entera con un 500. Mismo
+        // criterio que RegistrosPersonas::traer(): lo que no está, no se consulta.
+        $validas = [];
+        foreach ($todas as $f) {
+            if (Schema::hasTable($f['tabla']) && Schema::hasColumn($f['tabla'], 'persona_id')
+                && Schema::hasTable($f['pivote']) && Schema::hasColumn($f['pivote'], $f['fk'])
+                && Schema::hasColumn($f['pivote'], $f['campo'])) {
+                $validas[] = $f;
+            }
+        }
+
+        return $validas;
     }
 
     /**
