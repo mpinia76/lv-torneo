@@ -22,6 +22,7 @@
             </div>
         @endif
         <a class="btn btn-success m-1" href="{{route('equipos.create')}}">Nuevo</a>
+        <a class="btn btn-outline-secondary m-1" href="{{route('equipos.pais.dudoso')}}">País dudoso</a>
         <nav class="navbar navbar-light float-right">
             <form class="form-inline">
 

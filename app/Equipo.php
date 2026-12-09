@@ -36,7 +36,8 @@ class Equipo extends Model
         $nacionalidadSinAcentos = str_replace(
             ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ'],
             ['a', 'e', 'i', 'o', 'u', 'n', 'A', 'E', 'I', 'O', 'U', 'N'],
-            $this->pais
+            // (string): desde 2026-12-09 `pais` puede venir NULL.
+            (string) $this->pais
         );
 
         $path = 'images/' . $nacionalidadSinAcentos . '.gif';

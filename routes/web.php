@@ -80,6 +80,9 @@ Route::group(['prefix' => 'admin', 'middleware' => 'auth'], function()
 
     Route::resource('jugadores', JugadorController::class);
     Route::resource('equipos', EquipoController::class);
+    // Clubes "argentinos" por el viejo DEFAULT de equipos.pais (2026-12-09).
+    Route::get('equipos-pais-dudoso', [\App\Http\Controllers\EquipoPaisController::class, 'index'])->name('equipos.pais.dudoso');
+    Route::post('equipos-pais-dudoso', [\App\Http\Controllers\EquipoPaisController::class, 'accion'])->name('equipos.pais.accion');
     Route::get('fechas/{fecha}/borrar', [FechaController::class, 'borrarConfirmar'])->name('fechas.borrar');
     Route::delete('fechas/{fecha}/borrar', [FechaController::class, 'borrarEjecutar'])->name('fechas.borrar.ejecutar');
     Route::resource('fechas', FechaController::class);
