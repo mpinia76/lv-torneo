@@ -104,7 +104,7 @@
             $qs = ['estado' => $estado, 'umbral' => $umbral, 'q' => $buscar];
         @endphp
         @php
-            $tabsAparte = ['sin-nombre', 'nacionalidad', 'sin-registros', 'sin-fecha', 'foto'];
+            $tabsAparte = ['sin-nombre', 'nacionalidad', 'argentina', 'sin-registros', 'sin-fecha', 'foto'];
         @endphp
         <ul class="nav nav-tabs mb-3">
             <li class="nav-item">
@@ -141,6 +141,12 @@
                 <a class="nav-link @if($tab=='nacionalidad') active @endif"
                    href="{{ route('jugadores.verificarPersonas', $qs + ['tab' => 'nacionalidad']) }}">
                     Problema en nacionalidad <span class="badge badge-light">{{ $conteos['sinBandera'] }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @if($tab=='argentina') active @endif"
+                   href="{{ route('jugadores.verificarPersonas', $qs + ['tab' => 'argentina']) }}">
+                    Argentina dudosa <span class="badge badge-light">{{ $conteos['argentina'] }}</span>
                 </a>
             </li>
             <li class="nav-item">
@@ -347,6 +353,59 @@
                 <div class="col-md-9">{{ $sinBandera->links() }}</div>
                 <div class="col-md-3 text-right"><strong>Total: {{ $sinBandera->total() }}</strong></div>
             </div>
+        @endif
+
+        {{-- ================================================================
+             Pestaña: "Argentina" puesta por el viejo DEFAULT de la columna
+        ================================================================= --}}
+        @if($tab == 'argentina')
+            <p class="text-muted small">
+                La columna <code>nacionalidad</code> tenía <strong>Argentina por defecto</strong>, así que todo el que
+                entró sin nacionalidad quedó como argentino. Acá están los que dicen Argentina pero
+                <strong>nunca pasaron por un club argentino</strong> (los árbitros: nunca dirigieron a uno).
+                Si no se sabe la real, <strong>dejala vacía</strong>: pasa a "Problema en nacionalidad", donde se ve que falta.
+                Si la sabés, usá <em>Editar</em>. Y si de verdad es argentino que juega afuera,
+                <strong>"Es argentino"</strong> lo saca de esta lista para siempre.
+            </p>
+
+            @if($argentina->total() == 0)
+                <div class="alert alert-info">No hay argentinos dudosos. Todo limpio.</div>
+            @else
+                <form id="formArgentina" method="POST" action="{{ route('personas.nacionalidad.argentina') }}"
+                      onsubmit="return confirmarArgentina(event)"></form>
+                <input type="hidden" name="_token" value="{{ csrf_token() }}" form="formArgentina">
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <label class="small mb-0"><input type="checkbox" id="tildarTodos"> tildar todo lo visible</label>
+                    <div>
+                        <button form="formArgentina" name="accion" value="vaciar" class="btn btn-sm btn-warning">
+                            Dejar nacionalidad vacía
+                        </button>
+                        <button form="formArgentina" name="accion" value="confirmar" class="btn btn-sm btn-outline-success">
+                            Es argentino
+                        </button>
+                    </div>
+                </div>
+
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th style="width:28px;"></th>
+                            <th></th><th>Id</th><th>Mostrar</th><th>Apellido</th><th>Nombre</th>
+                            <th>Nacionalidad</th><th>Edad</th><th>Jugador</th><th>Técnico</th><th>Árbitro</th><th>Registros</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach($argentina as $p)
+                        @include('jugadores._personaFila', ['p' => $p, 'info' => $peso[$p->id] ?? null, 'clubes' => $clubes[$p->id] ?? [], 'tildeForm' => 'formArgentina'])
+                    @endforeach
+                    </tbody>
+                </table>
+                <div class="row">
+                    <div class="col-md-9">{{ $argentina->links() }}</div>
+                    <div class="col-md-3 text-right"><strong>Total: {{ $argentina->total() }}</strong></div>
+                </div>
+            @endif
         @endif
 
         {{-- ================================================================
@@ -914,6 +973,19 @@
                 });
             }
         });
+
+        function confirmarArgentina(evento) {
+            var n = document.querySelectorAll('.tildable:checked').length;
+            if (n === 0) {
+                alert('No tildaste ninguna persona.');
+                return false;
+            }
+            var boton = evento.submitter;
+            if (boton && boton.value === 'confirmar') {
+                return confirm('¿Confirmás que estas ' + n + ' personas SÍ son argentinas? Salen de la lista.');
+            }
+            return confirm('Se va a dejar vacía la nacionalidad de ' + n + ' personas. ¿Seguís?');
+        }
 
         function confirmarBorrado() {
             var n = document.querySelectorAll('.tildable:checked').length;

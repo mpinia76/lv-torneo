@@ -96,7 +96,9 @@ class Persona extends Model
         $nacionalidadSinAcentos = str_replace(
             ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ'],
             ['a', 'e', 'i', 'o', 'u', 'n', 'A', 'E', 'I', 'O', 'U', 'N'],
-            $this->nacionalidad
+            // (string): desde que la columna no tiene default puede venir NULL,
+            // y str_replace() con NULL tira deprecación en PHP 8.1+.
+            (string) $this->nacionalidad
         );
 
         $path = 'images/' . $nacionalidadSinAcentos . '.gif';

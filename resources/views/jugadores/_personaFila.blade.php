@@ -4,10 +4,14 @@
     persona) y $clubes (RegistrosPersonas::clubes). Con eso muestra el mismo
     "ver N reg." que la pestaña de repetidos: el link a la ficha pública, que es
     donde se ve la carrera entera.
+
+    Opcional: $tildeForm (id de un <form>) agrega una primera columna con un
+    tilde `personas[]` enganchado a ese form (lo usa "Argentina dudosa").
 --}}
 @php
-    $info   = $info   ?? null;
-    $clubes = $clubes ?? [];
+    $info      = $info      ?? null;
+    $clubes    = $clubes    ?? [];
+    $tildeForm = $tildeForm ?? null;
     $tope   = \App\Services\RegistrosPersonas::MAX_CLUBES;
 
     $verUrl = null;
@@ -20,6 +24,9 @@
     }
 @endphp
 <tr>
+    @if($tildeForm)
+        <td><input type="checkbox" class="tildable" name="personas[]" value="{{ $p->id }}" form="{{ $tildeForm }}"></td>
+    @endif
     <td>
         @if($p->foto)
             <img class="imgCircle" src="{{ url('images/'.$p->foto) }}" alt="">

@@ -8,6 +8,7 @@ use App\Services\DuplicadosPersonas;
 use App\Services\FotosPersonas;
 use App\Services\FusionPersonas;
 use App\Services\MoverRegistros;
+use App\Services\NacionalidadPorDefecto;
 use App\Services\RegistrosPersonas;
 use App\Services\TmFechas;
 use Illuminate\Http\Request;
@@ -36,6 +37,9 @@ class PersonaDuplicadoController extends Controller
 
     /** Clave de caché de las personas sin fecha de nacimiento (con su id de TM). */
     private const CACHE_SIN_FECHA = 'personas.sin_fecha';
+
+    /** Clave de caché de las personas "Argentina" sin ningún club argentino. */
+    private const CACHE_ARGENTINA = 'personas.argentina_dudosa';
 
     /** Clave de caché de las fotos rotas (la lista y el id de TM de cada una). */
     private const CACHE_FOTOS = 'personas.fotos_problema';
@@ -75,6 +79,7 @@ class PersonaDuplicadoController extends Controller
             'clubes'       => [],
             'sinNombre'    => null,
             'sinBandera'   => null,
+            'argentina'    => null,
             'sinRegistros' => null,
             'sinFecha'     => null,
             'fotos'        => null,
@@ -89,6 +94,9 @@ class PersonaDuplicadoController extends Controller
         } elseif ($tab === 'nacionalidad') {
             $datos['sinBandera'] = $this->sinBandera($request);
             list($datos['peso'], $datos['clubes']) = $this->pesoYClubes($datos['sinBandera']);
+        } elseif ($tab === 'argentina') {
+            $datos['argentina'] = $this->argentina($request);
+            list($datos['peso'], $datos['clubes']) = $this->pesoYClubes($datos['argentina']);
         } elseif ($tab === 'sin-registros') {
             $datos['sinRegistros'] = $this->sinRegistros($request);
         } elseif ($tab === 'sin-fecha') {
@@ -178,6 +186,7 @@ class PersonaDuplicadoController extends Controller
                   ->orWhereNull('apellido')->orWhere('apellido', '');
             })->count(),
             'sinBandera'   => (int) $this->contarSinBandera(),
+            'argentina'    => count($this->idsArgentina()),
             'sinRegistros' => (int) $this->contarSinRegistros(),
             'sinFecha'     => count($this->pendientesSinFecha()),
             'sinFechaTm'   => $this->contarSinFechaConTm(),
@@ -452,6 +461,80 @@ class PersonaDuplicadoController extends Controller
             ->orderBy('apellido')
             ->paginate(self::POR_PAGINA)
             ->appends($request->query());
+    }
+
+    // ------------------------------------------------------------------
+    // Pestaña: "Argentina" puesta por el viejo DEFAULT de la columna
+    // ------------------------------------------------------------------
+
+    /**
+     * Cacheada como las otras: el contador de la solapa lo pide toda carga de
+     * la pantalla, y detrás hay varios NOT EXISTS sobre todas las argentinas.
+     */
+    private function idsArgentina(): array
+    {
+        return Cache::remember(self::CACHE_ARGENTINA, 600, function () {
+            return NacionalidadPorDefecto::ids();
+        });
+    }
+
+    private function argentina(Request $request)
+    {
+        $ids    = $this->idsArgentina();
+        $pagina = max(1, (int) $request->query('page', 1));
+        $tramo  = array_slice($ids, ($pagina - 1) * self::POR_PAGINA, self::POR_PAGINA);
+
+        $personas = collect();
+        if ($tramo) {
+            $orden = array_flip($tramo);
+            $personas = Persona::with(['jugador', 'tecnico', 'arbitro'])
+                ->whereIn('id', $tramo)
+                ->get()
+                ->sortBy(function ($p) use ($orden) {
+                    return $orden[$p->id] ?? PHP_INT_MAX;
+                })
+                ->values();
+        }
+
+        return new LengthAwarePaginator(
+            $personas,
+            count($ids),
+            self::POR_PAGINA,
+            $pagina,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+    }
+
+    /**
+     * Acción en lote de la pestaña: "vaciar" deja la nacionalidad en NULL (la
+     * persona pasa a "Problema en nacionalidad", que es donde se ve que falta);
+     * "confirmar" anota que sí es argentina y la saca de la lista para siempre.
+     */
+    public function argentinaDudosa(Request $request)
+    {
+        $ids    = (array) $request->input('personas', []);
+        $accion = $request->input('accion');
+
+        if (!$ids) {
+            return redirect()->back()->withErrors(['error' => 'No tildaste ninguna persona.']);
+        }
+
+        if ($accion === 'vaciar') {
+            $n = NacionalidadPorDefecto::vaciar($ids);
+            $mensaje = ($n === 1 ? '1 persona quedó' : "{$n} personas quedaron") . ' sin nacionalidad.'
+                . ' Aparecen en "Problema en nacionalidad" hasta que se cargue la real.';
+        } elseif ($accion === 'confirmar') {
+            $n = NacionalidadPorDefecto::confirmar($ids, auth()->id());
+            $mensaje = ($n === 1 ? '1 persona confirmada' : "{$n} personas confirmadas") . ' como argentina'
+                . ($n === 1 ? '' : 's') . '. No vuelven a aparecer en esta lista.';
+        } else {
+            return redirect()->back()->withErrors(['error' => 'Acción desconocida.']);
+        }
+
+        Cache::forget(self::CACHE_ARGENTINA);
+        Cache::forget('personas.nacionalidades_sin_bandera');
+
+        return redirect()->back()->with('success', $mensaje);
     }
 
     // ------------------------------------------------------------------

@@ -133,6 +133,9 @@ Route::group(['prefix' => 'admin', 'middleware' => 'auth'], function()
     // corregidas a mano.
     Route::post('personas/fechas/completar', [PersonaDuplicadoController::class, 'completarFechas'])->name('personas.fechas.completar');
     Route::post('personas/fechas/desconocidas', [PersonaDuplicadoController::class, 'fechasDesconocidas'])->name('personas.fechas.desconocidas');
+    // Pestaña "Argentina dudosa": vaciar la nacionalidad puesta por el viejo
+    // DEFAULT 'Argentina', o confirmar que la persona sí es argentina.
+    Route::post('personas/nacionalidad/argentina', [PersonaDuplicadoController::class, 'argentinaDudosa'])->name('personas.nacionalidad.argentina');
 
     // Fotos rotas: vuelve a bajar de Transfermarkt el retrato de las fichas cuyo
     // archivo no está en public/images o no es una imagen. La URL del retrato es
