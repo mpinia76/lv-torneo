@@ -56,10 +56,10 @@
             @for ($i =1; $i <= $grupo->equipos/2; $i++)
 
                 <tr>
-                    <td>{{ Form::checkbox('bloquear[]', 1,false) }}</td>
+                    <td>{{ Form::checkbox('bloquear[]', $i - 1, false) }}</td>
                     <td>{{Form::date('fecha[]', '', ['class' => 'form-control','style' =>'width:155px;'])}}</td>
                     <td>{{Form::time('hora[]', '', ['class' => 'form-control'])}}</td>
-                    <td>{{ Form::checkbox('neutral[]', 1,false) }}</td>
+                    <td>{{ Form::checkbox('neutral[]', $i - 1, false) }}</td>
                     <td>{{ Form::select('equipol[]',$equipos, '',['class' => 'form-control js-example-basic-single', 'style' => 'width: 250px']) }}</td>
                     <td>{{Form::number('golesl[]', '', ['class' => 'form-control', 'style' => 'width: 50px'])}}</td>
                     <td>{{Form::number('golesv[]', '', ['class' => 'form-control', 'style' => 'width: 50px'])}}</td>

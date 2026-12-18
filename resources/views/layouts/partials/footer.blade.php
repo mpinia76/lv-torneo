@@ -671,6 +671,14 @@
         $('#cuerpoFecha').append(tr);
         $('.js-example-basic-single').select2();
     };
+    // Neutral y Bloquear: cada checkbox lleva como valor el número de su
+    // renglón (ver FechaController::tildado). Al guardar se renumeran, por los
+    // renglones agregados o quitados con + / x.
+    $('#cuerpoFecha').closest('form').on('submit', function(){
+        $('#cuerpoFecha > tr').each(function(i){
+            $(this).find('input[name="neutral[]"], input[name="bloquear[]"]').val(i);
+        });
+    });
     $('body').on('click', '.removefecha', function(e){
 
         e.preventDefault();

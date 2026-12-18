@@ -122,6 +122,20 @@ class FechaController extends Controller
      *               avisa, no se adivina;
      *   'ok'      — se guarda.
      */
+    /**
+     * ¿Está tildado el checkbox `$campo` (neutral, bloquear) del renglón $item?
+     * Cada checkbox lleva como valor el número de su renglón. Antes iban todos
+     * con valor 1 y sin índice: un checkbox destildado no viaja, así que los
+     * tildados quedaban en neutral[0], neutral[1]... y se aplicaban a los
+     * primeros partidos de la fecha, no a los suyos.
+     */
+    private function tildado($request, $campo, $item)
+    {
+        $valores = $request->input($campo, array());
+        if (!is_array($valores)) return false;
+        return in_array((string) $item, array_map('strval', $valores), true);
+    }
+
     private function estadoFilaPartido($request, $item, $existente = false)
     {
         $valor = function ($campo) use ($request, $item) {
@@ -196,11 +210,11 @@ class FechaController extends Controller
                     if ($this->estadoFilaPartido($request, $item) === 'saltear') continue;
 
                     $esNeutral = 0;
-                    if (isset($request->neutral[$item]) ) {
+                    if ($this->tildado($request, 'neutral', $item)) {
                         $esNeutral=1;
                     }
                     $bloqueado = 0;
-                    if (isset($request->bloquear[$item]) ) {
+                    if ($this->tildado($request, 'bloquear', $item)) {
                         $bloqueado=1;
                     }
                     $data2 = [
@@ -367,12 +381,12 @@ class FechaController extends Controller
                     if ($this->estadoFilaPartido($request, $item) === 'saltear') continue;
 
                     $esNeutral = 0;
-                    if (isset($request->neutral[$item]) ) {
+                    if ($this->tildado($request, 'neutral', $item)) {
                         $esNeutral=1;
                     }
 
                     $bloqueado = 0;
-                    if (isset($request->bloquear[$item]) ) {
+                    if ($this->tildado($request, 'bloquear', $item)) {
                         $bloqueado=1;
                     }
 

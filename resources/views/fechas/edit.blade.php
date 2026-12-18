@@ -68,7 +68,7 @@
                             $i++;
                         @endphp
                         <tr>
-                            <td>{{ Form::checkbox('bloquear[]', 1,($partido->bloquear)?true:false) }}</td>
+                            <td>{{ Form::checkbox('bloquear[]', $i - 1, ($partido->bloquear)?true:false) }}</td>
                             <td>{{Form::number('orden[]', $partido->orden, ['class' => 'form-control', 'style' => 'width: 50px'])}}</td>
                             <td>{{Form::hidden('partido_id[]',$partido->id)}}
                                 {{Form::date('fecha[]', ($partido->dia)?date('Y-m-d', strtotime($partido->dia)):'', ['class' => 'form-control','style' =>'width:155px;'])}}
@@ -77,7 +77,7 @@
                                 {{Form::time('hora[]', ($partido->dia)?date('H:i', strtotime($partido->dia)):'', ['class' => 'form-control'])}}
 
                             </td>
-                            <td>{{ Form::checkbox('neutral[]', 1,($partido->neutral)?true:false) }}</td>
+                            <td>{{ Form::checkbox('neutral[]', $i - 1, ($partido->neutral)?true:false) }}</td>
                             <td> @if($partido->equipol)
                                     @if($partido->equipol->escudo)<img id="original" src="{{ url('images/'.$partido->equipol->escudo) }}" height="20">
                                     @endif
