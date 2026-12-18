@@ -24,13 +24,23 @@ use Illuminate\Support\Facades\Schema;
  *   directo           Igual, pero el directo cuenta siempre, aunque falten
  *                     cruces (classifica avulsa). Serie A desde 2005/06.
  *   dg_directo        Diferencia de gol general, después el directo (con los
- *                     cruces jugados), después goles a favor. Ligue 1 desde
- *                     2020/21 (art. 518 del reglamento LFP).
+ *                     cruces jugados): puntos, diferencia de gol, goles y
+ *                     goles de visitante entre los empatados; después goles
+ *                     a favor generales. Ligue 1 desde 2020/21 (art. 518 del
+ *                     reglamento LFP). Metz/Lorient 2023/24: empatados en
+ *                     todo el directo salvo los goles de visitante (3 a 2).
  *   ganados           Partidos ganados, después diferencia de gol y goles a
  *                     favor. Brasileirão.
  *
  * Los descuentos de puntos (incidencias con `puntos`) ya vienen sumados en
  * `puntaje`: el desempate se mira sobre los puntos finales.
+ *
+ * PARTIDO DESEMPATE. Si el empate se definió en cancha (spareggio de la Serie
+ * A 2022/23: Spezia 1-3 Verona), el partido se carga en un grupo del mismo
+ * torneo que se llame «Desempate» (algo que contenga la palabra), sin
+ * Posiciones tildado para que no sume en la tabla. El ganador (por goles y,
+ * si hubo, por penales) queda arriba del perdedor cuando los dos están
+ * igualados en puntos, sea cual sea el criterio del torneo.
  */
 class DesempateDirecto
 {
@@ -80,10 +90,23 @@ class DesempateDirecto
      */
     public static function ordenar(Torneo $torneo, array $filas, array $grupoIds, $campoPuntos = 'puntaje')
     {
-        $criterio = self::criterio($torneo);
-        if ($criterio === null || count($filas) < 2 || !$grupoIds) {
+        if (count($filas) < 2) {
             return $filas;
         }
+        $criterio = self::criterio($torneo);
+        if ($criterio !== null && $grupoIds) {
+            $filas = self::porCriterio($criterio, $filas, $grupoIds, $campoPuntos);
+        }
+        $desempates = self::partidosDesempate($torneo);
+        if ($desempates) {
+            $filas = self::aplicarDesempates($filas, $desempates, $campoPuntos);
+        }
+        return $filas;
+    }
+
+    /** Ordena los bloques empatados con el criterio del torneo. */
+    private static function porCriterio($criterio, array $filas, array $grupoIds, $campoPuntos)
+    {
 
         // Bloques: mismos puntos (y misma diferencia de gol en dg_directo).
         $despuesDg = ($criterio === 'dg_directo');
@@ -126,7 +149,7 @@ class DesempateDirecto
             if (count($bloque) > 1) {
                 $bloque = ($criterio === 'ganados')
                     ? self::porGanados($bloque)
-                    : self::porDirecto($bloque, $partidos, $criterio !== 'directo');
+                    : self::porDirecto($bloque, $partidos, $criterio !== 'directo', $criterio === 'dg_directo');
             }
             foreach ($bloque as $fila) {
                 $res[] = $fila;
@@ -134,6 +157,58 @@ class DesempateDirecto
             $i = $j + 1;
         }
         return $res;
+    }
+
+    /**
+     * Partidos de los grupos «Desempate» del torneo: [[ganador, perdedor], ...].
+     * Sin ganador (empate sin penales cargados) no cuenta.
+     */
+    private static function partidosDesempate(Torneo $torneo)
+    {
+        if (empty($torneo->id)) {
+            return array();
+        }
+        $filas = DB::select(
+            "SELECT p.equipol_id AS l, p.equipov_id AS v, p.golesl AS gl, p.golesv AS gv,
+                    p.penalesl AS pl, p.penalesv AS pv
+               FROM partidos p
+               INNER JOIN fechas f ON p.fecha_id = f.id
+               INNER JOIN grupos g ON f.grupo_id = g.id
+              WHERE g.torneo_id = ? AND g.nombre LIKE '%desempate%'
+                AND p.golesl IS NOT NULL AND p.golesv IS NOT NULL
+              ORDER BY p.dia, p.id",
+            array((int) $torneo->id)
+        );
+        $res = array();
+        foreach ($filas as $p) {
+            $l = (int) $p->l;
+            $v = (int) $p->v;
+            if ((int) $p->gl !== (int) $p->gv) {
+                $res[] = ((int) $p->gl > (int) $p->gv) ? array($l, $v) : array($v, $l);
+            } elseif ($p->pl !== null && $p->pv !== null && (int) $p->pl !== (int) $p->pv) {
+                $res[] = ((int) $p->pl > (int) $p->pv) ? array($l, $v) : array($v, $l);
+            }
+        }
+        return $res;
+    }
+
+    /** Pone a cada ganador de un desempate arriba del perdedor, si están igualados en puntos. */
+    private static function aplicarDesempates(array $filas, array $desempates, $campoPuntos)
+    {
+        foreach ($desempates as $d) {
+            list($ganador, $perdedor) = $d;
+            $ig = $ip = null;
+            foreach ($filas as $i => $f) {
+                if ((int) $f->equipo_id === $ganador) $ig = $i;
+                if ((int) $f->equipo_id === $perdedor) $ip = $i;
+            }
+            if ($ig === null || $ip === null || $ig < $ip) continue;
+            if ((int) $filas[$ig]->$campoPuntos !== (int) $filas[$ip]->$campoPuntos) continue;
+            $fila = $filas[$ig];
+            array_splice($filas, $ig, 1);
+            array_splice($filas, $ip, 0, array($fila));
+        }
+        return array_values($filas);
     }
 
     /** Ganados, diferencia de gol, goles a favor. */
@@ -148,8 +223,12 @@ class DesempateDirecto
         return $bloque;
     }
 
-    /** Mini-liga entre los empatados, después diferencia de gol y goles generales. */
-    private static function porDirecto(array $bloque, array $partidos, $exigeCompleto)
+    /**
+     * Mini-liga entre los empatados (puntos y diferencia de gol; con
+     * $golesDirecto, además goles y goles de visitante entre ellos), después
+     * diferencia de gol y goles generales.
+     */
+    private static function porDirecto(array $bloque, array $partidos, $exigeCompleto, $golesDirecto = false)
     {
         $set = array();
         foreach ($bloque as $fila) {
@@ -159,7 +238,7 @@ class DesempateDirecto
         $mini = array();
         $cruces = array();
         foreach ($set as $id => $x) {
-            $mini[$id] = array('pts' => 0, 'dg' => 0);
+            $mini[$id] = array('pts' => 0, 'dg' => 0, 'gf' => 0, 'gfv' => 0);
         }
         foreach ($partidos as $p) {
             $l = (int) $p->l;
@@ -169,6 +248,9 @@ class DesempateDirecto
             $gv = (int) $p->gv;
             $mini[$l]['dg'] += $gl - $gv;
             $mini[$v]['dg'] += $gv - $gl;
+            $mini[$l]['gf'] += $gl;
+            $mini[$v]['gf'] += $gv;
+            $mini[$v]['gfv'] += $gv;
             if ($gl > $gv) {
                 $mini[$l]['pts'] += 3;
             } elseif ($gv > $gl) {
@@ -194,11 +276,15 @@ class DesempateDirecto
             }
         }
 
-        usort($bloque, function ($x, $y) use ($mini) {
+        usort($bloque, function ($x, $y) use ($mini, $golesDirecto) {
             $a = $mini[(int) $x->equipo_id];
             $b = $mini[(int) $y->equipo_id];
             if ($a['pts'] !== $b['pts']) return $b['pts'] - $a['pts'];
             if ($a['dg'] !== $b['dg']) return $b['dg'] - $a['dg'];
+            if ($golesDirecto) {
+                if ($a['gf'] !== $b['gf']) return $b['gf'] - $a['gf'];
+                if ($a['gfv'] !== $b['gfv']) return $b['gfv'] - $a['gfv'];
+            }
             if ((int) $x->diferencia !== (int) $y->diferencia) return (int) $y->diferencia - (int) $x->diferencia;
             if ((int) $x->golesl !== (int) $y->golesl) return (int) $y->golesl - (int) $x->golesl;
             return strcmp((string) $x->equipo, (string) $y->equipo);

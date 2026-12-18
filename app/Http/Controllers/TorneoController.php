@@ -4393,6 +4393,7 @@ from (
 		 INNER JOIN fechas ON partidos.fecha_id = fechas.id
 		 INNER JOIN grupos ON fechas.grupo_id = grupos.id
 		 WHERE golesl is not null AND golesv is not null AND grupos.torneo_id = ?
+		   AND grupos.nombre NOT LIKE '%desempate%'
      union all
        select DISTINCT equipos.nombre equipo, golesv, golesl, equipos.escudo foto, fechas.id fecha_id, equipos.id equipo_id
 		 from partidos
@@ -4401,6 +4402,7 @@ from (
 		 INNER JOIN fechas ON partidos.fecha_id = fechas.id
 		 INNER JOIN grupos ON fechas.grupo_id = grupos.id
 		 WHERE golesl is not null AND golesv is not null AND grupos.torneo_id = ?
+		   AND grupos.nombre NOT LIKE '%desempate%'
 ) a
 group by equipo, foto, equipo_id
 
@@ -4412,7 +4414,36 @@ order by " . $ordenTabla,
                 );
 
 
-            // Desempate según el torneo (enfrentamiento directo, ganados...): ver DesempateDirecto.
+            // Descuentos de puntos (incidencias con `puntos`): la tabla pública
+            // ya los suma; acá faltaban y las posiciones guardadas salían sin
+            // ellos (Juventus 2022/23 4° en vez de 7°, Everton 2023/24).
+            $descuentos = DB::table('incidencias')
+                ->where('torneo_id', $torneo_id)
+                ->whereNotNull('equipo_id')->whereNotNull('puntos')
+                ->groupBy('equipo_id')
+                ->select('equipo_id', DB::raw('SUM(puntos) AS puntos'))
+                ->pluck('puntos', 'equipo_id');
+            if (count($descuentos) && count($posiciones2)) {
+                foreach ($posiciones2 as $p) {
+                    if (isset($descuentos[$p->equipo_id])) {
+                        $p->puntaje = (int) $p->puntaje + (int) $descuentos[$p->equipo_id];
+                        $p->promedio = $p->jugados ? $p->puntaje / $p->jugados : 0;
+                    }
+                }
+                usort($posiciones2, function ($a, $b) use ($esLigaSinLlaves) {
+                    $claves = $esLigaSinLlaves
+                        ? array('promedio', 'puntaje', 'diferencia', 'golesl')
+                        : array('jugados', 'puntaje', 'promedio', 'diferencia', 'golesl');
+                    foreach ($claves as $c) {
+                        if ((float) $a->$c != (float) $b->$c) return ((float) $b->$c > (float) $a->$c) ? 1 : -1;
+                    }
+                    return strcmp((string) $a->equipo, (string) $b->equipo);
+                });
+            }
+
+            // Desempate según el torneo (enfrentamiento directo, ganados...) y
+            // partidos de los grupos «Desempate» (que no suman en la tabla de
+            // arriba): ver DesempateDirecto.
             if (count($posiciones2) > 1) {
                 $posiciones2 = \App\Services\DesempateDirecto::ordenar($torneo, $posiciones2,
                     $grupos->pluck('id')->all());
