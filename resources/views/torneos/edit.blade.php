@@ -70,6 +70,7 @@
                 {{ Form::label('neutral', 'Cancha Neutral', ['class' => 'control-label']) }}
                 <div class="checkbox">
                     <label>
+                        <input type="hidden" name="neutral" value="0">
                         {{ Form::checkbox('neutral', 1, $torneo->neutral) }}
                     </label>
                 </div>
