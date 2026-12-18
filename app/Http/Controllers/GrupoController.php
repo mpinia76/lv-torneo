@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use App\Grupo;
 
 use DB;
+use App\Services\DesempateDirecto;
 use App\Services\ZonasTabla;
 use Illuminate\Support\Facades\Log;
 
@@ -264,6 +265,11 @@ ORDER BY puntaje DESC, diferencia DESC, golesl DESC, equipo ASC;
 ';
 
                 $posiciones = DB::select($sql);
+
+                // Desempate según el torneo (enfrentamiento directo, ganados...): ver DesempateDirecto.
+                $posiciones = DesempateDirecto::ordenar($torneo, $posiciones,
+                    Grupo::where('torneo_id', $torneo->id)->where('posiciones', 1)
+                        ->where('agrupacion', $grupo->agrupacion)->pluck('id')->all());
 
                 // Agregamos la cantidad de clasificados por grupo
                 $numClasificados = $grupo->clasificados ?? 0;

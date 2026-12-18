@@ -139,6 +139,15 @@ class TorneoController extends Controller
 
 
             $torneo = Torneo::create($request->all());
+            // Desempate de la tabla: el de la edición anterior de la misma
+            // competición (LaLiga, Serie A...). Se cambia en Editar torneo.
+            if (\App\Services\DesempateDirecto::hayColumna() && empty($torneo->desempate)) {
+                $heredado = \App\Services\DesempateDirecto::heredado($torneo);
+                if ($heredado !== null) {
+                    $torneo->desempate = $heredado;
+                    $torneo->save();
+                }
+            }
 
 
             for ($i = 1; $i <= $torneo->grupos; $i++) {
@@ -4402,6 +4411,12 @@ order by " . $ordenTabla,
                     ]
                 );
 
+
+            // Desempate según el torneo (enfrentamiento directo, ganados...): ver DesempateDirecto.
+            if (count($posiciones2) > 1) {
+                $posiciones2 = \App\Services\DesempateDirecto::ordenar($torneo, $posiciones2,
+                    $grupos->pluck('id')->all());
+            }
 
             //dd($posiciones2);
             for ($i = 0; $i < count($posiciones); $i++) {

@@ -23,7 +23,7 @@ class Torneo extends Model
          'sofa_slug',
          'sofa_category_id',
          'sofa_category_slug','goles_importados','pais','parcial','inconcluso','sin_titulo',
-        'tm_competition_id','tm_season_id'];
+        'tm_competition_id','tm_season_id','desempate'];
 
     /**
      * Ids de los torneos marcados «No da título» (`sin_titulo`): el primero

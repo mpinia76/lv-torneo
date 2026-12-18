@@ -103,6 +103,13 @@
                     </label>
                 </div>
             </div>
+            @if(\App\Services\DesempateDirecto::hayColumna())
+            <div class="form-group col-xs-12 col-sm-6 col-md-4">
+                {{ Form::label('desempate', 'Desempate de la tabla') }}
+                {{ Form::select('desempate', \App\Services\DesempateDirecto::OPCIONES, $torneo->desempate ?? '', ['class' => 'form-control']) }}
+                <small class="text-muted">A igualdad de puntos. Es de cada liga y puede cambiar según la temporada. Al crear un torneo se copia de la edición anterior.</small>
+            </div>
+            @endif
             <div class="form-group col-xs-12 col-sm-6 col-md-2">
                 {{Form::label('descenso', 'Descensos Gral.')}}
                 {{Form::number('descenso', $torneo->descenso, ['class' => 'form-control'])}}
